@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Preserve the original depof dark tokens and Spanish name-only UI; local display names never authenticate ownership.
+- The MCP is anonymous and read-only over depof's existing intentionally public data; use only the fresh supabaseAnon factory with its publishable key, never forward caller Authorization or use privileged clients.
+- Keep MCP definitions in src/lib/mcp/tools, one tool per file, with the SDK plugin owning generated routes; bounded pages prevent whole-table reads.
+- Use server functions and Query for the page data; expose no fake tokens or selection-based access promises.
