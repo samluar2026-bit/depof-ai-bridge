@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -257,6 +257,87 @@
             "space_id",
             "path",
             "confirm_path"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_members",
+        "title": "Ver colaboradores y solicitudes",
+        "description": "Lista los colaboradores de un espacio de depof: las solicitudes pendientes (status pending) y los ya aceptados (status approved).",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio público."
+            },
+            "status": {
+              "default": "pending",
+              "description": "Filtra por estado: pending (solicitudes), approved (colaboradores) o all.",
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "all"
+              ]
+            }
+          },
+          "required": [
+            "space_id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "decide_member_request",
+        "title": "Aceptar o rechazar una solicitud",
+        "description": "Acepta o rechaza una solicitud pendiente de colaborador en un espacio de depof, igual que el dueño en la web. Aceptar le permite editar el espacio; rechazar borra la solicitud. Confirma con el usuario antes de decidir.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio público."
+            },
+            "user_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Nombre exacto del solicitante, devuelto por list_members."
+            },
+            "decision": {
+              "type": "string",
+              "enum": [
+                "accept",
+                "reject"
+              ],
+              "description": "accept para aceptar, reject para rechazar."
+            }
+          },
+          "required": [
+            "space_id",
+            "user_name",
+            "decision"
           ],
           "additionalProperties": false
         },

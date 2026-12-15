@@ -78,3 +78,29 @@ export async function deleteFile(spaceId: string, path: string, confirmPath: str
   if (error) throw new Error('No se pudo borrar el archivo.');
   return { path, deleted: true };
 }
+
+const memberSchema = z.object({ id: z.uuid(), user_name: z.string(), status: z.string(), created_at: z.string() });
+
+export async function listMembers(spaceId: string, status: 'pending' | 'approved' | 'all' = 'pending') {
+  await getSpace(spaceId);
+  let query = supabaseAnon().from('members').select('id,user_name,status,created_at').eq('space_id', spaceId).order('created_at').limit(200);
+  if (status !== 'all') query = query.eq('status', status);
+  const { data, error } = await query;
+  if (error) throw new Error('No se pudieron leer los colaboradores.');
+  return z.array(memberSchema).parse(data).map(({ user_name, status, created_at }) => ({ user_name, status, created_at }));
+}
+
+// Mirrors depof's owner flow: accept sets status approved, reject deletes the request.
+export async function decideMemberRequest(spaceId: string, userName: string, decision: 'accept' | 'reject') {
+  await getSpace(spaceId);
+  const { data, error } = await supabaseAnon().from('members').select('id,status').eq('space_id', spaceId).eq('user_name', userName).maybeSingle();
+  if (error) throw new Error('No se pudo consultar la solicitud.');
+  if (!data) throw new Error('No hay ninguna solicitud de ese nombre en este espacio.');
+  if (data['status'] !== 'pending') throw new Error('Esa persona ya es colaboradora; no tiene una solicitud pendiente.');
+  const id = z.uuid().parse(data['id']);
+  const result = decision === 'accept'
+    ? await supabaseAnon().from('members').update({ status: 'approved' }).eq('id', id).eq('status', 'pending')
+    : await supabaseAnon().from('members').delete().eq('id', id).eq('status', 'pending');
+  if (result.error) throw new Error('No se pudo procesar la solicitud. Inténtalo de nuevo.');
+  return { user_name: userName, decision, status: decision === 'accept' ? 'approved' : 'rejected' };
+}
