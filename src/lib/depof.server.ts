@@ -2,6 +2,8 @@ import { supabaseAnon } from './mcp/supabase';
 import { z } from 'zod';
 import { spaceSchema, fileSchema, pathSchema } from './depof-schema';
 
+const MAX_CONTENT = 1_000_000;
+
 export async function listSpaces(offset = 0) {
   const { data, error } = await supabaseAnon().from('spaces').select('id,name,owner_name,domain,created_at').order('created_at', { ascending: false }).order('id').range(offset, offset + 49);
   if (error) throw new Error('No se pudieron cargar los espacios de depof. Inténtalo de nuevo.');
@@ -28,4 +30,51 @@ export async function readFile(spaceId: string, path: string, offset = 0) {
   if (data['is_folder']) throw new Error('Esta ruta es una carpeta. Usa list_files.');
   const content = z.string().nullable().parse(data['content']) ?? '';
   return { path, content: content.slice(offset, offset + 32000), offset, next_offset: offset + 32000 < content.length ? offset + 32000 : null, total_characters: content.length };
+}
+
+async function findEntry(spaceId: string, path: string) {
+  const { data, error } = await supabaseAnon().from('files').select('id,is_folder').eq('space_id', spaceId).eq('path', path).maybeSingle();
+  if (error) throw new Error('No se pudo consultar el archivo.');
+  return data ? { id: z.uuid().parse(data['id']), is_folder: z.boolean().parse(data['is_folder']) } : null;
+}
+
+export async function editFile(spaceId: string, path: string, content: string) {
+  pathSchema.parse(path);
+  if (content.length > MAX_CONTENT) throw new Error('El archivo supera el límite de 1 MB.');
+  await getSpace(spaceId);
+  const entry = await findEntry(spaceId, path);
+  if (!entry) throw new Error('El archivo no existe. Usa create_file para crearlo.');
+  if (entry.is_folder) throw new Error('Esta ruta es una carpeta y no se puede editar.');
+  // Same RPC depof uses: keeps the previous content in the file's version history.
+  const { error } = await supabaseAnon().rpc('save_file_version', { p_file_id: entry.id, p_space_id: spaceId, p_content: content });
+  if (error) throw new Error('No se pudo guardar el archivo. Inténtalo de nuevo.');
+  return { path, updated: true, total_characters: content.length };
+}
+
+export async function createFile(spaceId: string, path: string, content: string) {
+  pathSchema.parse(path);
+  if (content.length > MAX_CONTENT) throw new Error('El archivo supera el límite de 1 MB.');
+  await getSpace(spaceId);
+  if (await findEntry(spaceId, path)) throw new Error('Ya existe un archivo o carpeta con esa ruta. Usa edit_file para cambiarlo.');
+  const parts = path.split('/');
+  const folders = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
+  if (folders.length) {
+    const { error } = await supabaseAnon().from('files').upsert(folders.map(p => ({ space_id: spaceId, path: p, is_folder: true, content: '' })), { onConflict: 'space_id,path', ignoreDuplicates: true });
+    if (error) throw new Error('No se pudieron crear las carpetas.');
+  }
+  const { error } = await supabaseAnon().from('files').insert({ space_id: spaceId, path, is_folder: false, content });
+  if (error) throw new Error(error.code === '23505' ? 'Ya existe un archivo con esa ruta. Usa edit_file.' : 'No se pudo crear el archivo.');
+  return { path, created: true, total_characters: content.length };
+}
+
+export async function deleteFile(spaceId: string, path: string, confirmPath: string) {
+  pathSchema.parse(path);
+  if (confirmPath !== path) throw new Error('Borrado no confirmado: confirm_path debe ser idéntico a path.');
+  await getSpace(spaceId);
+  const entry = await findEntry(spaceId, path);
+  if (!entry) throw new Error('El archivo no existe.');
+  if (entry.is_folder) throw new Error('Solo se pueden borrar archivos, no carpetas.');
+  const { error } = await supabaseAnon().from('files').delete().eq('id', entry.id).eq('space_id', spaceId);
+  if (error) throw new Error('No se pudo borrar el archivo.');
+  return { path, deleted: true };
 }

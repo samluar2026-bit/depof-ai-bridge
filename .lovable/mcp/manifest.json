@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -134,6 +134,129 @@
           "required": [
             "space_id",
             "path"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "edit_file",
+        "title": "Editar un archivo",
+        "description": "Reemplaza todo el contenido de un archivo existente de un espacio público de depof. Guarda la versión anterior en el historial. Máximo 1 MB. Lee el archivo con read_file antes de editarlo.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio público."
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "Ruta relativa exacta de un archivo existente."
+            },
+            "content": {
+              "type": "string",
+              "maxLength": 1000000,
+              "description": "Contenido completo nuevo del archivo."
+            }
+          },
+          "required": [
+            "space_id",
+            "path",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "create_file",
+        "title": "Crear un archivo",
+        "description": "Crea un archivo nuevo en un espacio público de depof. Crea las carpetas que falten. No sobrescribe: si la ruta ya existe, usa edit_file. Máximo 1 MB.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio público."
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "Ruta relativa nueva, por ejemplo index.html o css/estilos.css."
+            },
+            "content": {
+              "default": "",
+              "type": "string",
+              "maxLength": 1000000,
+              "description": "Contenido inicial del archivo."
+            }
+          },
+          "required": [
+            "space_id",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "delete_file",
+        "title": "Borrar un archivo",
+        "description": "Borra un archivo (no carpetas) de un espacio público de depof. Es irreversible. Pide confirmación al usuario y repite la ruta exacta en confirm_path.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio público."
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "Ruta relativa exacta del archivo."
+            },
+            "confirm_path": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "Debe ser idéntica a path para confirmar el borrado."
+            }
+          },
+          "required": [
+            "space_id",
+            "path",
+            "confirm_path"
           ],
           "additionalProperties": false
         },
