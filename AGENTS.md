@@ -34,3 +34,4 @@ use the editor.
 - The MCP is anonymous and read-only over depof's existing intentionally public data; use only the fresh supabaseAnon factory with its publishable key, never forward caller Authorization or use privileged clients.
 - Keep MCP definitions in src/lib/mcp/tools, one tool per file, with the SDK plugin owning generated routes; bounded pages prevent whole-table reads.
 - Use server functions and Query for the page data; expose no fake tokens or selection-based access promises.
+- The connector copy URL must use the verified published hostname, not a guessed stable project alias; test it after a hostname change.

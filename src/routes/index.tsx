@@ -15,7 +15,7 @@ export const Route = createFileRoute('/')({
   notFoundComponent: () => <p className="p-6">Esta página no existe.</p>,
   component: Index,
 });
-const endpoint = 'https://project--995175e3-f0f0-4497-9c22-3125cbbc5295.lovable.app/mcp';
+const endpoint = 'https://depof-ai-bridge.lovable.app/mcp';
 const primaryButton = 'rounded-md bg-primary px-4 py-2 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40';
 const secondaryButton = 'inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm hover:border-primary disabled:opacity-40';
 
