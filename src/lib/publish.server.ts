@@ -5,8 +5,8 @@ import { getSpace } from './depof.server';
 // Match the domain normalization used by Depof's existing PublishDialog.
 export function normalizePublishDomain(domain: string): string {
   const clean = domain.trim().toLowerCase()
-    .replace(/^https?:\\/\\//, '')
-    .replace(/\\.[a-z]+$/, '')
+    .replace(/^https?:\/\//, '')
+    .replace(/\.[a-z]+$/, '')
     .replace(/[^a-z0-9-]/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
@@ -38,6 +38,6 @@ export async function publishWebsite(spaceId: string, domain: string) {
     space_id: data.id,
     name: data.name,
     domain: data.domain,
-    url: `https://depof.lovable.app/p/${data.domain}`,
+    url: 'https://depof.lovable.app/p/' + data.domain,
   };
 }
