@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -400,6 +400,40 @@
           },
           "required": [
             "space_id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "publish_website",
+        "title": "Publicar una web de Depof",
+        "description": "Publica un espacio de Depof usando el mismo sistema que el botón «Publicar»: asigna el dominio en spaces.domain y devuelve la URL pública /p/{dominio}. No despliega en Vercel ni copia archivos a otro servicio. Usa compile_space antes si acabas de editar el sitio y publica solo cuando el usuario lo haya pedido.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUID del espacio que se va a publicar."
+            },
+            "domain": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Nombre para la URL pública, por ejemplo mi-web o mi-web.com. Depof lo normaliza igual que su formulario de publicación."
+            }
+          },
+          "required": [
+            "space_id",
+            "domain"
           ],
           "additionalProperties": false
         },
