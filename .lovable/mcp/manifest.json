@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -338,6 +338,68 @@
             "space_id",
             "user_name",
             "decision"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "create_space",
+        "title": "Crear un espacio",
+        "description": "Crea un espacio nuevo en depof con el nombre indicado y un index.html inicial, igual que el botón «Crear espacio». owner_name es el nombre de depof del usuario: con ese nombre será el dueño en la web. Pregunta al usuario su nombre de depof si no lo sabes.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Nombre del espacio."
+            },
+            "owner_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Nombre de depof del dueño (el que usa para entrar en depof)."
+            }
+          },
+          "required": [
+            "name",
+            "owner_name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "compile_space",
+        "title": "Compilar y buscar errores",
+        "description": "Revisa la sintaxis de los archivos HTML, CSS, JavaScript, TypeScript, JSX y TSX de un espacio de depof (como el botón «Compilación») y devuelve la lista de errores con archivo y línea. Úsalo después de editar para comprobar que no rompiste nada.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio público."
+            }
+          },
+          "required": [
+            "space_id"
           ],
           "additionalProperties": false
         },

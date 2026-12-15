@@ -104,3 +104,28 @@ export async function decideMemberRequest(spaceId: string, userName: string, dec
   if (result.error) throw new Error('No se pudo procesar la solicitud. Inténtalo de nuevo.');
   return { user_name: userName, decision, status: decision === 'accept' ? 'approved' : 'rejected' };
 }
+
+export async function createSpace(name: string, ownerName: string) {
+  const cleanName = name.trim();
+  const cleanOwner = ownerName.trim();
+  if (!cleanName || !cleanOwner) throw new Error('El nombre del espacio y el del dueño no pueden estar vacíos.');
+  // Same as depof's "Crear espacio": the owner is the depof display name, and a starter index.html is added.
+  const { data, error } = await supabaseAnon().from('spaces').insert({ name: cleanName, owner_name: cleanOwner }).select('id,name,owner_name,domain,created_at').single();
+  if (error || !data) throw new Error('No se pudo crear el espacio. Inténtalo de nuevo.');
+  const space = spaceSchema.parse(data);
+  const { error: fileError } = await supabaseAnon().from('files').insert({ space_id: space.id, path: 'index.html', content: `<h1>Hola desde ${space.name}</h1>\n<p>Edita este archivo.</p>` });
+  return { space, url: `https://depof.lovable.app/space/${space.id}`, starter_file: fileError ? null : 'index.html' };
+}
+
+export async function loadSpaceSources(spaceId: string) {
+  await getSpace(spaceId);
+  const files: { path: string; content: string }[] = [];
+  for (let offset = 0; offset < 2000; offset += 200) {
+    const { data, error } = await supabaseAnon().from('files').select('path,content').eq('space_id', spaceId).eq('is_folder', false).order('path').range(offset, offset + 199);
+    if (error) throw new Error('No se pudieron leer los archivos del espacio.');
+    const page = z.array(z.object({ path: z.string(), content: z.string().nullable() })).parse(data);
+    files.push(...page.map(f => ({ path: f.path, content: f.content ?? '' })));
+    if (page.length < 200) break;
+  }
+  return files;
+}
