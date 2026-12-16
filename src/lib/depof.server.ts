@@ -153,3 +153,33 @@ export async function loadSpaceSources(spaceId: string) {
   }
   return files;
 }
+
+export async function loadSpaceFolders(spaceId: string) {
+  const { data, error } = await supabaseAnon().from('files').select('path').eq('space_id', spaceId).eq('is_folder', true).order('path').limit(2000);
+  if (error) throw new Error('No se pudieron leer las carpetas del espacio.');
+  return z.array(z.object({ path: z.string() })).parse(data).map(f => f.path);
+}
+
+// Saves the result of a depofbash_comande run: edits keep version history, new files are created,
+// removed files are deleted and new folders are added, the same way depof stores them.
+export async function applyShellChanges(spaceId: string, original: Map<string, string>, changes: { written: Map<string, string>; deleted: Set<string>; folders: Set<string> }) {
+  const saved: string[] = []; const created: string[] = []; const deleted: string[] = []; const folders: string[] = []; const errors: string[] = [];
+  const newFolders = [...changes.folders].filter(p => pathSchema.safeParse(p).success).sort();
+  if (newFolders.length) {
+    const { error } = await supabaseAnon().from('files').upsert(newFolders.map(p => ({ space_id: spaceId, path: p, is_folder: true, content: '' })), { onConflict: 'space_id,path', ignoreDuplicates: true });
+    if (error) errors.push('No se pudieron crear las carpetas.'); else folders.push(...newFolders);
+  }
+  for (const [path, content] of changes.written) {
+    if (original.get(path) === content) continue;
+    try {
+      if (original.has(path)) { await editFile(spaceId, path, content); saved.push(path); }
+      else { await createFile(spaceId, path, content); created.push(path); }
+    } catch (error) { errors.push(`${path}: ${error instanceof Error ? error.message : 'no se pudo guardar.'}`); }
+  }
+  for (const path of changes.deleted) {
+    if (!original.has(path)) continue;
+    const { error } = await supabaseAnon().from('files').delete().eq('space_id', spaceId).eq('path', path).eq('is_folder', false);
+    if (error) errors.push(`${path}: no se pudo borrar.`); else deleted.push(path);
+  }
+  return { saved, created, deleted, folders, errors };
+}

@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -435,6 +435,53 @@
           "required": [
             "space_id",
             "domain"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "depofbash_comande",
+        "title": "Ejecutar comandos bash en un espacio",
+        "description": "Shell bash de depof sobre los archivos de un espacio: ls, cd, pwd, tree, cat, head, tail, wc, grep, find, echo, touch, mkdir, rm, mv, cp, sed -i, compile, con &&, ||, ;, |, > y >>. Los cambios se guardan en depof (las ediciones con historial de versiones). Leer está permitido a cualquiera; cambiar archivos solo al dueño del espacio o a un colaborador aprobado (user_name). No ejecuta procesos reales ni red (node, npm, python, git): eso solo funciona en la terminal del navegador. Confirma con el usuario antes de borrar con rm.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio de depof."
+            },
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "Comando que ejecutar en la carpeta del espacio, por ejemplo: ls -la && cat index.html"
+            },
+            "user_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Nombre de depof del usuario. Para modificar archivos debe ser el dueño o un colaborador aprobado."
+            },
+            "cwd": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "Carpeta de trabajo inicial relativa al espacio (por defecto la raíz)."
+            }
+          },
+          "required": [
+            "space_id",
+            "command",
+            "user_name"
           ],
           "additionalProperties": false
         },
