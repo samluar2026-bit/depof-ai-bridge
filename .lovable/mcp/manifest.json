@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -482,6 +482,58 @@
             "space_id",
             "command",
             "user_name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "codescript_colores",
+        "title": "Ver código con colores (como GitHub)",
+        "description": "Muestra el código de un archivo de depof con colores como en GitHub: el código con resaltado de sintaxis, 🔴 rojo para errores de compilación (con su línea) y líneas quitadas, 🟢 verde para líneas añadidas o archivo sin errores, y 🔵 azul para información y bloques de cambios. Compara con una versión anterior del historial (por defecto la última). Muestra el resultado al usuario tal cual, en Markdown.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio de depof."
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "Ruta relativa exacta del archivo."
+            },
+            "compare_with": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "Con qué versión anterior comparar: 1 = la más reciente del historial, 2 = la de antes, etc."
+            },
+            "show_code": {
+              "default": true,
+              "type": "boolean",
+              "description": "Incluir el código completo con resaltado de sintaxis."
+            },
+            "offset": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "description": "Carácter desde el que mostrar el código en archivos grandes."
+            }
+          },
+          "required": [
+            "space_id",
+            "path"
           ],
           "additionalProperties": false
         },

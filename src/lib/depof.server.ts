@@ -183,3 +183,13 @@ export async function applyShellChanges(spaceId: string, original: Map<string, s
   }
   return { saved, created, deleted, folders, errors };
 }
+
+export async function readFileWithVersions(spaceId: string, path: string) {
+  pathSchema.parse(path);
+  await getSpace(spaceId);
+  const { data, error } = await supabaseAnon().from('files').select('content,is_folder,versions').eq('space_id', spaceId).eq('path', path).maybeSingle();
+  if (error || !data) throw new Error('El archivo no está disponible públicamente.');
+  if (data['is_folder']) throw new Error('Esta ruta es una carpeta. Usa list_files.');
+  const versions = z.array(z.object({ content: z.string().nullable().optional(), created_at: z.string().optional() }).passthrough()).catch([]).parse(data['versions'] ?? []);
+  return { content: z.string().nullable().parse(data['content']) ?? '', versions: versions.map(v => ({ content: v.content ?? '', created_at: v.created_at ?? null })) };
+}
