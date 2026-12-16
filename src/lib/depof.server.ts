@@ -117,6 +117,30 @@ export async function createSpace(name: string, ownerName: string) {
   return { space, url: `https://depof.lovable.app/space/${space.id}`, starter_file: fileError ? null : 'index.html' };
 }
 
+export async function getSpaceRoles(spaceIds: string[], currentName: string) {
+  const ids = z.array(z.uuid()).max(50).parse(spaceIds);
+  z.string().min(1).max(80).parse(currentName);
+  if (!ids.length) return {} as Record<string, 'owner' | 'collaborator' | 'visitor'>;
+  const [{ data: spaceRows, error: spaceError }, { data: memberRows, error: memberError }] = await Promise.all([
+    supabaseAnon().from('spaces').select('id,owner_name').in('id', ids).limit(50),
+    supabaseAnon().from('members').select('space_id,user_name').in('space_id', ids).eq('status', 'approved').limit(1000),
+  ]);
+  if (spaceError || memberError) throw new Error('No se pudieron comprobar los permisos de la terminal.');
+  const spaces = z.array(z.object({ id: z.uuid(), owner_name: z.string() })).parse(spaceRows);
+  const members = z.array(z.object({ space_id: z.uuid(), user_name: z.string() })).parse(memberRows);
+  const normalizedName = currentName.trim().toLocaleLowerCase('es');
+  return Object.fromEntries(spaces.map(space => {
+    const owner = space.owner_name.trim().toLocaleLowerCase('es') === normalizedName;
+    const collaborator = members.some(member => member.space_id === space.id && member.user_name.trim().toLocaleLowerCase('es') === normalizedName);
+    return [space.id, owner ? 'owner' : collaborator ? 'collaborator' : 'visitor'];
+  })) as Record<string, 'owner' | 'collaborator' | 'visitor'>;
+}
+
+export async function saveTerminalFile(spaceId: string, path: string, content: string) {
+  const entry = await findEntry(spaceId, path);
+  return entry ? editFile(spaceId, path, content) : createFile(spaceId, path, content);
+}
+
 export async function loadSpaceSources(spaceId: string) {
   await getSpace(spaceId);
   const files: { path: string; content: string }[] = [];
