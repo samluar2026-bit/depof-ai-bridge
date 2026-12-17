@@ -40,7 +40,7 @@ Construye una app real que funcione, no un prototipo clicable.
 
 This project was built with [Lovable](https://lovable.dev).
 
-**Live app**: https://depof-ai-bridge.lovable.app
+**Live app**: https://depofmcp.lovable.app
 
 ## Build with Lovable
 
