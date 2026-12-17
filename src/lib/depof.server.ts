@@ -193,3 +193,23 @@ export async function readFileWithVersions(spaceId: string, path: string) {
   const versions = z.array(z.object({ content: z.string().nullable().optional(), created_at: z.string().optional() }).passthrough()).catch([]).parse(data['versions'] ?? []);
   return { content: z.string().nullable().parse(data['content']) ?? '', versions: versions.map(v => ({ content: v.content ?? '', created_at: v.created_at ?? null })) };
 }
+
+// Mirrors depof's "Unir" button: inserts a pending member row with the depof display name.
+export async function memberRequestStatus(spaceId: string, userName: string) {
+  const space = await getSpace(spaceId);
+  const clean = userName.trim();
+  if (space.owner_name.trim().toLocaleLowerCase('es') === clean.toLocaleLowerCase('es')) return { space_id: spaceId, space_name: space.name, user_name: clean, status: 'owner' };
+  const { data, error } = await supabaseAnon().from('members').select('status').eq('space_id', spaceId).eq('user_name', clean).maybeSingle();
+  if (error) throw new Error('No se pudo consultar la solicitud.');
+  return { space_id: spaceId, space_name: space.name, user_name: clean, status: data ? z.string().parse(data['status']) : 'none' };
+}
+
+export async function sendMemberRequest(spaceId: string, userName: string) {
+  const current = await memberRequestStatus(spaceId, userName);
+  if (current.status === 'owner') throw new Error('Ese nombre es el dueño de este espacio: ya puede editarlo sin solicitud.');
+  if (current.status === 'approved') return { ...current, sent: false, message: 'Ya eres colaborador aprobado de este espacio.' };
+  if (current.status === 'pending') return { ...current, sent: false, message: 'Ya hay una solicitud pendiente; el dueño debe aceptarla.' };
+  const { error } = await supabaseAnon().from('members').insert({ space_id: spaceId, user_name: current.user_name });
+  if (error) throw new Error(error.code === '23505' ? 'Ya existe una solicitud con ese nombre en este espacio.' : 'No se pudo enviar la solicitud. Inténtalo de nuevo.');
+  return { ...current, status: 'pending', sent: true, message: 'Solicitud enviada. El dueño del espacio debe aceptarla en depof (o con decide_member_request).' };
+}
