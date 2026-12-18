@@ -33,7 +33,7 @@ const html = String.raw`<!doctype html>
   <div id="dtw-bar"><span id="dtw-logo">depof · test_web</span><span id="dtw-name" class="dtw-pill">cargando…</span><span id="dtw-state" class="dtw-pill">esperando</span><span id="dtw-fps" class="dtw-pill">0 fps</span></div>
 </div>
 <div id="dtw-wrap"><div id="dtw-lock"><span id="dtw-lock-text">depof slep</span></div></div>
-<div id="dtw-summary">Resumen que recibe la IA\nEsperando a que cargue la web…</div>
+<div id="dtw-summary">Resumen que recibe la IA · esperando a que cargue la web…</div>
 <div id="dtw-log"><div class="info">Esperando la página del espacio…</div></div>
 <script>
 (function(){
