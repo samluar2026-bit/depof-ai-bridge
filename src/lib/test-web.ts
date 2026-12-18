@@ -127,30 +127,54 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     const typeAttr = type ? ` type="${type}"` : '';
     return `<script${typeAttr} data-depof-file="${path}">\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`;
   });
-  // React JSX/TSX: runtime aislado para una entrada sencilla (App, Home, main o index).
-  const reactEntries = [...byPath.entries()].filter(([path]) => /\.(jsx|tsx)$/i.test(path));
-  const reactEntry = reactEntries.find(([path]) => /(^|\/)(main|index)\.(jsx|tsx)$/i.test(path))
-    ?? reactEntries.find(([path]) => /(^|\/)App\.(jsx|tsx)$/i.test(path))
+  // React JSX/TSX: bundlea el grafo local con esbuild-wasm y resuelve paquetes npm mediante import map.
+  const reactEntries = [...byPath.entries()].filter(([path]) => /\.(jsx|tsx|js|ts)$/i.test(path));
+  const reactEntry = reactEntries.find(([path]) => /(^|\/)(main|index)\.(jsx|tsx|js|ts)$/i.test(path))
+    ?? reactEntries.find(([path]) => /(^|\/)App\.(jsx|tsx|js|ts)$/i.test(path))
     ?? reactEntries[0];
   if (reactEntry) {
-    const [entryPath, source] = reactEntry;
-    const reactCode = source
-      .replace(/^\s*import\s+(?:React\s*,\s*)?\{([^}]*)\}\s+from\s+['"]react['"];?\s*$/gm, (_match, names: string) => 'const { ' + names + ' } = React;')
-      .replace(/^\s*import\s+React\s+from\s+['"]react['"];?\s*$/gm, '')
-      .replace(/^\s*export\s+default\s+function\s+/gm, 'function ')
-      .replace(/^\s*export\s+default\s+(?:App|[A-Za-z_$][\w$]*);?\s*$/gm, '');
+    const [entryPath] = reactEntry;
+    let dependencies: Record<string, string> = {};
+    try {
+      const pkg = JSON.parse(byPath.get('package.json') ?? '{}');
+      dependencies = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+    } catch {
+      dependencies = {};
+    }
+    const imports: Record<string, string> = {
+      react: 'https://esm.sh/react@18.3.1?dev',
+      'react/': 'https://esm.sh/react@18.3.1/',
+      'react-dom': 'https://esm.sh/react-dom@18.3.1?external=react&dev',
+      'react-dom/': 'https://esm.sh/react-dom@18.3.1/',
+      'react-dom/client': 'https://esm.sh/react-dom@18.3.1/client?external=react&dev',
+      'react/jsx-runtime': 'https://esm.sh/react@18.3.1/jsx-runtime?dev',
+      'react/jsx-dev-runtime': 'https://esm.sh/react@18.3.1/jsx-dev-runtime?dev',
+    };
+    for (const [name, rawVersion] of Object.entries(dependencies)) {
+      if (name === 'react' || name === 'react-dom' || !/^(?:@?[a-z0-9][a-z0-9._-]*)(?:\/[a-z0-9._-]+)?$/i.test(name)) continue;
+      const version = String(rawVersion).replace(/^[^0-9]*/, '') || 'latest';
+      const encodedName = name.split('/').map(part => encodeURIComponent(part)).join('/');
+      imports[name] = 'https://esm.sh/' + encodedName + '@' + version + '?external=react,react-dom&dev';
+      imports[name + '/'] = 'https://esm.sh/' + encodedName + '@' + version + '/';
+    }
+    const importMap = '<script type="importmap">' + JSON.stringify({ imports }) + '</script>';
+    if (/<head[^>]*>/i.test(html)) html = html.replace(/<head([^>]*)>/i, '<head$1>' + importMap);
+    else html = importMap + html;
+    const virtualFiles = Object.fromEntries([...byPath.entries()]);
     const runtime = '<div id="depof-react-root"></div>' +
-      '<script>(function(){function load(urls){return new Promise(function(resolve,reject){var i=0,failures=[];function next(){if(i>=urls.length){reject(new Error("No se pudo cargar la dependencia. "+failures.join(" | ")));return;}var url=urls[i++];fetch(url,{mode:"cors",credentials:"omit",cache:"force-cache"}).then(function(response){if(!response.ok)throw Error("HTTP "+response.status);return response.text();}).then(function(code){var blob=URL.createObjectURL(new Blob([code],{type:"text/javascript"}));var script=document.createElement("script");script.src=blob;script.onload=function(){URL.revokeObjectURL(blob);resolve();};script.onerror=function(){URL.revokeObjectURL(blob);failures.push(url+": error al ejecutar el archivo");next();};document.head.appendChild(script);}).catch(function(error){failures.push(url+": "+String(error&&error.message||error));next();});}next();});}' +
-      '(async function(){try{' +
-      'await load(["https://depofmcp.lovable.app/api/test-web/dependency/react"]);' +
-      'await load(["https://depofmcp.lovable.app/api/test-web/dependency/react-dom"]);' +
-      'await load(["https://depofmcp.lovable.app/api/test-web/dependency/babel"]);' +
-      'const source=' + JSON.stringify("PLACEHOLDER") + ';' +
-      'const compiled=Babel.transform(source,{presets:["react"]}).code;' +
-      'new Function("React","ReactDOM",compiled+";const C=typeof App!==\\"undefined\\"?App:(typeof Home!==\\"undefined\\"?Home:null);if(!C)throw new Error(\\"No se encontró App o Home\\");ReactDOM.createRoot(document.getElementById(\\"depof-react-root\\")).render(React.createElement(C));")(React,ReactDOM);' +
-      '}catch(error){var out=document.createElement("pre");out.style.cssText="white-space:pre-wrap;color:#b91c1c;padding:12px";out.textContent="Error React: "+(error&&error.stack||error);document.body.appendChild(out);}})();})();</scr'+'ipt>';
-    const runtimeHtml = runtime.replace('"PLACEHOLDER"', JSON.stringify(reactCode));
-    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, runtimeHtml + '</body>') : html + runtimeHtml;
+      '<script src="/api/test-web/dependency/esbuild"></script>' +
+      '<script type="module">(async function(){const output=document.getElementById("depof-react-root");try{' +
+      'if(!window.esbuild)throw new Error("No se cargó esbuild-wasm.");' +
+      'await esbuild.initialize({wasmURL:"/api/test-web/dependency/esbuild-wasm"});' +
+      'const files=' + JSON.stringify(virtualFiles) + ';' +
+      'function norm(p){const a=[];for(const part of p.split("/")){if(!part||part===".")continue;if(part==="..")a.pop();else a.push(part)}return a.join("/")}' +
+      'function findFile(p){const candidates=[p,p+".tsx",p+".ts",p+".jsx",p+".js",p+".json",p+".css",p+"/index.tsx",p+"/index.ts",p+"/index.jsx",p+"/index.js"];for(const c of candidates)if(Object.prototype.hasOwnProperty.call(files,c))return c;return null}' +
+      'const plugin={name:"depof-space-files",setup(build){build.onResolve({filter:/.*/},args=>{const spec=args.path;if(spec.startsWith("./")||spec.startsWith("../")||spec.startsWith("@/")){const base=spec.startsWith("@/")?"src/"+spec.slice(2):norm((args.resolveDir?args.resolveDir+"/":"")+spec);const found=findFile(base);if(!found)throw new Error("No se encontró el módulo local: "+spec+" (desde "+args.importer+")");return {path:found,namespace:"depof-space"}}return {path:spec,external:true}});build.onLoad({filter:/.*/,namespace:"depof-space"},args=>{const path=args.path,content=files[path];if(typeof content!=="string")throw new Error("Archivo local no disponible: "+path);const ext=path.split(".").pop().toLowerCase();if(ext==="css"){return {contents:"const s=document.createElement(\\\"style\\\");s.dataset.depofFile="+JSON.stringify(path)+";s.textContent="+JSON.stringify(content)+";document.head.appendChild(s);export default s;",loader:"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}}const loaders={tsx:"tsx",ts:"ts",jsx:"jsx",js:"jsx",json:"json",svg:"text",txt:"text"};return {contents:content,loader:loaders[ext]||"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}})}};' +
+      'const result=await esbuild.build({entryPoints:[' + JSON.stringify(entryPath) + '],bundle:true,write:false,format:"esm",platform:"browser",target:"es2020",packages:"external",jsx:"automatic",sourcemap:"inline",plugins:[plugin],logLevel:"silent"});' +
+      'const js=result.outputFiles.find(file=>file.path.endsWith(".js"));if(!js)throw new Error("esbuild no generó el módulo JavaScript.");' +
+      'const url=URL.createObjectURL(new Blob([js.text],{type:"text/javascript"}));try{const app=await import(url);const React=await import("react");const ReactDOM=await import("react-dom/client");const Component=app.default||app.App||app.Home;if(Component&&!output.childNodes.length)ReactDOM.createRoot(output).render(React.createElement(Component));}finally{URL.revokeObjectURL(url)}' +
+      '}catch(error){const box=document.createElement("pre");box.style.cssText="white-space:pre-wrap;color:#b91c1c;padding:12px;overflow-wrap:anywhere";box.textContent="Error React/build: "+String(error&&error.stack||error);output.appendChild(box);}})();</script>';
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, runtime + '</body>') : html + runtime;
     inlined.push(entryPath);
   }
 
@@ -172,8 +196,8 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
 
   const hasOtherFrameworks = [...byPath.keys()].some(path => /\.(vue|svelte)$/i.test(path));
   const note = reactEntries.length || pythonEntry || hasOtherFrameworks
-    ? 'test_web ejecuta React JSX/TSX sencillo y Python mediante Pyodide dentro del iframe aislado. Los imports de módulos propios y las dependencias npm no se instalan automáticamente.' +
-      (hasOtherFrameworks ? ' Los archivos Vue/Svelte siguen sin ejecutarse en esta vista.' : '')
+    ? 'La vista previa compila proyectos React JSX/TSX/JavaScript/TypeScript con esbuild-wasm, resuelve imports locales y dependencias declaradas en package.json mediante esm.sh, y ejecuta CSS/HTML/JS en el iframe aislado. Python se ejecuta mediante Pyodide.' +
+      (hasOtherFrameworks ? ' Los archivos Vue/Svelte todavía no se compilan automáticamente.' : '')
     : null;
   if (!/<html[\s>]/i.test(html)) html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`;
   return { entry, html, inlined, note };
