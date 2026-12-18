@@ -178,10 +178,10 @@ export function summarizePage(html: string): PageSummary {
     campos.push(`${type}: ${decode(label)}`.slice(0, 80));
   }
   const bodyHtml = /<body[^>]*>([\s\S]*)<\/body>/i.exec(body)?.[1] ?? body;
-  const destinos = [...body.matchAll(/<a\\b[^>]*>/gi)].map(m => attrValue(m[0], 'href')).filter((v): v is string => !!v).slice(0, 60);
-  const encabezados = [...body.matchAll(/<h[1-6]\\b[^>]*>([\\s\\S]*?)<\\/h[1-6]>/gi)].map(m => stripTags(m[1] ?? '').slice(0, 180)).filter(Boolean).slice(0, 40);
-  const imagenes = [...body.matchAll(/<img\\b[^>]*>/gi)].map(m => decode(attrValue(m[0], 'alt') ?? '')).filter(Boolean).slice(0, 40);
-  const recursosExternos = [...body.matchAll(/<(?:script|img|iframe|source)\\b[^>]*>|<link\\b[^>]*>/gi)].map(m => attrValue(m[0], 'src') ?? attrValue(m[0], 'href')).filter((v): v is string => !!v && /^(?:https?:)?\\/\\//i.test(v)).slice(0, 60);
+  const destinos = [...body.matchAll(/<a\b[^>]*>/gi)].map(m => attrValue(m[0], 'href')).filter((v): v is string => !!v).slice(0, 60);
+  const encabezados = [...body.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi)].map(m => stripTags(m[1] ?? '').slice(0, 180)).filter(Boolean).slice(0, 40);
+  const imagenes = [...body.matchAll(/<img\b[^>]*>/gi)].map(m => decode(attrValue(m[0], 'alt') ?? '')).filter(Boolean).slice(0, 40);
+  const recursosExternos = [...body.matchAll(/<(?:script|img|iframe|source)\b[^>]*>|<link\b[^>]*>/gi)].map(m => attrValue(m[0], 'src') ?? attrValue(m[0], 'href')).filter((v): v is string => !!v && /^(?:https?:)?\/\//i.test(v)).slice(0, 60);
   return { titulo, texto: stripTags(bodyHtml).slice(0, 4000), botones: [...botones].slice(0, 60), enlaces: [...enlaces].slice(0, 60), destinos, campos: campos.slice(0, 40), encabezados, imagenes, recursosExternos };
 }
 
