@@ -867,13 +867,13 @@
       },
       {
         "name": "test_web",
-        "title": "Probar una web",
-        "description": "Abre una vista previa viva y permite automatizar la página con acciones estructuradas del navegador. Tras cada acción, captura la página y, si el cliente anuncia soporte para imágenes, envía la captura al contexto visual del modelo junto con metadatos técnicos sin valores privados. No admite eval ni código arbitrario.",
+        "title": "Probar una web con JavaScript",
+        "description": "Inspecciona y prueba una web autorizada mediante JavaScript dinámico limitado a page.*. Usa page.inspect(selector), page.text(selector), page.exists(selector), page.count(selector), page.click(selector), page.fill(selector, texto), page.select(selector, valor), page.scroll(selector), page.wait(ms) y page.assertText(texto). No usa comandos fijos ni acciones estructuradas antiguas. No envía capturas ni imágenes al modelo. No permite editar archivos, acceder a red, almacenamiento, cookies, credenciales ni navegación. Solo permite pruebas temporales de interfaz; no pruebes acciones destructivas, compras, publicaciones, envíos ni cambios persistentes. Requiere autorización explícita y user_name del dueño o colaborador aprobado.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": false,
-          "openWorldHint": true
+          "openWorldHint": false
         },
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -885,226 +885,33 @@
                 "iniciar",
                 "ejecutar"
               ],
-              "description": "iniciar abre la web; ejecutar realiza una acción estructurada en la página."
+              "description": "iniciar carga la web autorizada; ejecutar corre JavaScript dinámico limitado a page.*."
             },
             "space_id": {
               "type": "string",
               "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-              "description": "UUID del espacio de depof."
+              "description": "UUID del espacio Depof."
             },
             "user_name": {
               "type": "string",
               "minLength": 1,
               "maxLength": 80,
-              "description": "Nombre de depof del dueño o de un colaborador aprobado del espacio."
+              "description": "Nombre Depof del dueño o colaborador aprobado."
             },
             "autorizado": {
-              "description": "Para iniciar: true solo si el usuario autorizó probar la web.",
-              "type": "boolean"
+              "type": "boolean",
+              "description": "Debe ser true para iniciar, solo tras autorización explícita del usuario."
+            },
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 6000,
+              "description": "JavaScript usando exclusivamente page.*. Sin DOM directo, bucles, funciones, red ni APIs externas."
             },
             "sesion": {
               "type": "string",
               "maxLength": 20000,
-              "description": "Sesión devuelta por la llamada anterior de test_web."
-            },
-            "accion": {
-              "description": "Acción del navegador. Usa selectores CSS o texto visible; no envíes código JavaScript arbitrario.",
-              "oneOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "click"
-                    },
-                    "selector": {
-                      "type": "string",
-                      "maxLength": 500
-                    },
-                    "text": {
-                      "type": "string",
-                      "maxLength": 200
-                    },
-                    "x": {
-                      "type": "number",
-                      "minimum": -10000,
-                      "maximum": 10000
-                    },
-                    "y": {
-                      "type": "number",
-                      "minimum": -10000,
-                      "maximum": 10000
-                    }
-                  },
-                  "required": [
-                    "type"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "fill"
-                    },
-                    "selector": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 500
-                    },
-                    "text": {
-                      "type": "string",
-                      "maxLength": 2000
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "selector",
-                    "text"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "type"
-                    },
-                    "selector": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 500
-                    },
-                    "text": {
-                      "type": "string",
-                      "maxLength": 2000
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "selector",
-                    "text"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "press"
-                    },
-                    "selector": {
-                      "type": "string",
-                      "maxLength": 500
-                    },
-                    "key": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 40
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "key"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "select"
-                    },
-                    "selector": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 500
-                    },
-                    "value": {
-                      "type": "string",
-                      "maxLength": 500
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "selector",
-                    "value"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "wait"
-                    },
-                    "ms": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 60000
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "ms"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "scroll"
-                    },
-                    "selector": {
-                      "type": "string",
-                      "maxLength": 500
-                    },
-                    "x": {
-                      "type": "number",
-                      "minimum": -10000,
-                      "maximum": 10000
-                    },
-                    "y": {
-                      "type": "number",
-                      "minimum": -10000,
-                      "maximum": 10000
-                    }
-                  },
-                  "required": [
-                    "type"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "inspect"
-                    },
-                    "selector": {
-                      "type": "string",
-                      "maxLength": 500
-                    }
-                  },
-                  "required": [
-                    "type"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "screenshot"
-                    }
-                  },
-                  "required": [
-                    "type"
-                  ],
-                  "additionalProperties": false
-                }
-              ]
+              "description": "Token de sesión devuelto por la llamada anterior."
             }
           },
           "required": [
