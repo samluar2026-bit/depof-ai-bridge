@@ -137,7 +137,7 @@ screenshot:async function(){var clone=document.body.cloneNode(true);clone.queryS
 </script></body></html>`;
 
 export const testWebApp = defineApp({
-  name: 'accion-depof',
+  name: 'test_web',
   title: 'Acciones Depof en vista previa',
   description: 'Vista previa compartida con acciones y verificaciones en tiempo real.',
   html,
