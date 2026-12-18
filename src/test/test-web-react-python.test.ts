@@ -50,3 +50,17 @@ describe('accion_depof real-time event delivery', () => {
     expect(appHtml).toContain("notify('ui/message',{role:'user',content:content})");
   });
 });
+
+
+describe('accion_depof text interaction and non-blocking context', () => {
+  const appHtml = (testWebApp as any).html as string;
+  it('supports filling visible non-sensitive text fields', () => {
+    expect(appHtml).toContain("fill:async function(sel,value)");
+    expect(appHtml).toContain("el.type==='password'");
+  });
+  it('does not wait for update-model-context before notifying the model', () => {
+    expect(appHtml).toContain("notify('ui/message',{role:'user',content:content});");
+    expect(appHtml).toContain("request('ui/update-model-context'");
+    expect(appHtml).toContain(".catch(function(err){log('El cliente no confirmó");
+  });
+});
