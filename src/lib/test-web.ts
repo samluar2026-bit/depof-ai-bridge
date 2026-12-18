@@ -1,4 +1,4 @@
-// Helpers for the test_web MCP tool: fixed commands, stateless sessions,
+// Helpers for the test_web MCP tool: structured browser actions, stateless sessions,
 // building one runnable HTML page from a space and a static page summary.
 
 export type TestWebAction =
@@ -58,46 +58,6 @@ export function validateTestWebAction(value: unknown): TestWebAction | null {
     default:
       return null;
   }
-}
-
-export const MAX_SLEEP_SECONDS = 60;
-export const MAX_SESSION_COMMANDS = 40;
-
-/** Parses one fixed command. Anything that is not exactly a fixed command returns null. */
-export function parseTestWebCommand(raw: string): TestWebCommand | null {
-  const text = raw.replace(/\s+/g, ' ').trim();
-  const m = /^depof (toque|slep|tiempo|barra|escribir)(?: (.*))?$/i.exec(text);
-  if (!m) return null;
-  const verb = (m[1] ?? '').toLowerCase();
-  const arg = (m[2] ?? '').trim();
-  if (verb === 'tiempo') return arg ? null : { cmd: 'tiempo' };
-  if (verb === 'barra') return !arg || /^espaciadora$/i.test(arg) ? { cmd: 'barra' } : null;
-  if (verb === 'escribir') {
-    // Field name must be quoted so it can contain spaces: depof escribir "Tu nombre" Ana
-    const w = /^["“'‘]([^"”'’]{1,80})["”'’]\s+([\s\S]{1,500})$/.exec(raw.trim().replace(/^depof\s+escribir\s+/i, ''));
-    if (!w) return null;
-    const field = (w[1] ?? '').trim();
-    const value = w[2] ?? '';
-    return field && value ? { cmd: 'escribir', field, text: value } : null;
-  }
-  if (verb === 'slep') {
-    const s = /^(\d+(?:[.,]\d+)?)\s*(?:s|seg|segundos)?$/i.exec(arg);
-    if (!s) return null;
-    const seconds = Number((s[1] ?? '').replace(',', '.'));
-    if (!Number.isFinite(seconds) || seconds < 1 || seconds > MAX_SLEEP_SECONDS) return null;
-    return { cmd: 'slep', seconds: Math.round(seconds * 10) / 10 };
-  }
-  const target = arg.replace(/^["'“‘]+|["'”’]+$/g, '').trim();
-  if (!target || target.length > 120) return null;
-  return { cmd: 'toque', target };
-}
-
-export function formatCommand(c: TestWebCommand): string {
-  if (c.cmd === 'toque') return `depof toque ${c.target}`;
-  if (c.cmd === 'slep') return `depof slep ${c.seconds}`;
-  if (c.cmd === 'barra') return 'depof barra';
-  if (c.cmd === 'escribir') return `depof escribir "${c.field}" ${c.text}`;
-  return 'depof tiempo';
 }
 
 export interface TestWebSession { v: 2; space_id: string; actions: TestWebAction[] }
