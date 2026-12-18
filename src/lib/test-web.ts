@@ -99,11 +99,13 @@ export interface BuiltPage { entry: string; html: string; inlined: string[]; not
 /** Builds one self-contained HTML document from the space files (HTML, CSS and JS). */
 export function buildTestPage(files: { path: string; content: string }[]): BuiltPage | null {
   const byPath = new Map(files.map(f => [normalizePath(f.path), f.content]));
-  const htmlFiles = [...byPath.keys()].filter(p => /\.html?$/i.test(p));
-  const entry = byPath.has('index.html') ? 'index.html' : htmlFiles.find(p => /(^|\/)index\.html?$/i.test(p)) ?? htmlFiles[0];
+  const htmlFiles = [...byPath.keys()].filter(p => /\\.html?$/i.test(p));
+  const hasRunnableSource = [...byPath.keys()].some(path => /\\.(jsx|tsx|py)$/i.test(path));
+  const entry = (byPath.has('index.html') ? 'index.html' : htmlFiles.find(p => /(^|\\/)index\\.html?$/i.test(p)) ?? htmlFiles[0])
+    ?? (hasRunnableSource ? '__depof_test_web_auto__.html' : undefined);
   if (!entry) return null;
   const inlined: string[] = [];
-  let html = byPath.get(entry) ?? '';
+  let html = byPath.get(entry) ?? '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main id="root"></main></body></html>';
   html = html.replace(/<link\b[^>]*>/gi, tag => {
     if (!/rel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
     const href = attrValue(tag, 'href');
