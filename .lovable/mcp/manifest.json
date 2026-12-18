@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -473,9 +473,9 @@
               "description": "Nombre de depof del usuario. Para modificar archivos debe ser el dueño o un colaborador aprobado."
             },
             "cwd": {
+              "description": "Carpeta de trabajo inicial relativa al espacio (por defecto la raíz).",
               "type": "string",
-              "maxLength": 1024,
-              "description": "Carpeta de trabajo inicial relativa al espacio (por defecto la raíz)."
+              "maxLength": 1024
             }
           },
           "required": [
@@ -514,21 +514,22 @@
             },
             "compare_with": {
               "default": 1,
+              "description": "Con qué versión anterior comparar: 1 = la más reciente del historial, 2 = la de antes, etc.",
               "type": "integer",
               "minimum": 1,
-              "maximum": 50,
-              "description": "Con qué versión anterior comparar: 1 = la más reciente del historial, 2 = la de antes, etc."
+              "maximum": 50
             },
             "show_code": {
               "default": true,
-              "type": "boolean",
-              "description": "Incluir el código completo con resaltado de sintaxis."
+              "description": "Incluir el código completo con resaltado de sintaxis.",
+              "type": "boolean"
             },
             "offset": {
               "default": 0,
+              "description": "Carácter desde el que mostrar el código en archivos grandes.",
               "type": "integer",
               "minimum": 0,
-              "description": "Carácter desde el que mostrar el código en archivos grandes."
+              "maximum": 9007199254740991
             }
           },
           "required": [
@@ -574,20 +575,21 @@
               "description": "UUID del espacio de depof."
             },
             "user_name": {
+              "description": "Nombre de depof del dueño o de un colaborador aprobado. Obligatorio para cambiar datos o tablas.",
               "type": "string",
               "minLength": 1,
-              "maxLength": 80,
-              "description": "Nombre de depof del dueño o de un colaborador aprobado. Obligatorio para cambiar datos o tablas."
+              "maxLength": 80
             },
             "table": {
+              "description": "Nombre de la tabla (se normaliza a minúsculas, números y _).",
               "type": "string",
               "minLength": 1,
-              "maxLength": 60,
-              "description": "Nombre de la tabla (se normaliza a minúsculas, números y _)."
+              "maxLength": 60
             },
             "columns": {
-              "type": "array",
+              "description": "Columnas para create_table o update_columns (lista completa).",
               "maxItems": 30,
+              "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
@@ -609,62 +611,61 @@
                 "required": [
                   "name",
                   "type"
-                ],
-                "additionalProperties": false
-              },
-              "description": "Columnas para create_table o update_columns (lista completa)."
+                ]
+              }
             },
             "rows": {
-              "type": "array",
+              "description": "Filas para insert_rows, por ejemplo [{\"nombre\":\"Ana\",\"edad\":20}].",
               "maxItems": 500,
+              "type": "array",
               "items": {
                 "type": "object",
                 "propertyNames": {
                   "type": "string"
                 },
                 "additionalProperties": {}
-              },
-              "description": "Filas para insert_rows, por ejemplo [{\"nombre\":\"Ana\",\"edad\":20}]."
+              }
             },
             "row_id": {
+              "description": "id de la fila para update_row.",
               "type": "string",
               "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-              "description": "id de la fila para update_row."
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
             "data": {
+              "description": "Columnas que cambiar en update_row.",
               "type": "object",
               "propertyNames": {
                 "type": "string"
               },
-              "additionalProperties": {},
-              "description": "Columnas que cambiar en update_row."
+              "additionalProperties": {}
             },
             "row_ids": {
-              "type": "array",
+              "description": "ids de las filas para delete_rows.",
               "maxItems": 500,
+              "type": "array",
               "items": {
                 "type": "string",
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              },
-              "description": "ids de las filas para delete_rows."
+              }
             },
             "confirm_table": {
+              "description": "Para delete_table: repite exactamente el nombre de la tabla.",
               "type": "string",
-              "maxLength": 60,
-              "description": "Para delete_table: repite exactamente el nombre de la tabla."
+              "maxLength": 60
             },
             "offset": {
+              "description": "list_rows: filas que saltar.",
               "type": "integer",
               "minimum": 0,
-              "description": "list_rows: filas que saltar."
+              "maximum": 9007199254740991
             },
             "limit": {
+              "description": "list_rows: máximo de filas (por defecto 100).",
               "type": "integer",
               "minimum": 1,
-              "maximum": 1000,
-              "description": "list_rows: máximo de filas (por defecto 100)."
+              "maximum": 1000
             }
           },
           "required": [
@@ -859,6 +860,64 @@
           "required": [
             "action",
             "space_id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "test_web",
+        "title": "Probar una web",
+        "description": "Probar una web: abre la web de un espacio de depof en una vista previa en vivo (iframe) y la controla SOLO con comandos fijos. Comandos disponibles (no uses ningún otro): \"depof toque <texto del botón o enlace>\" pulsa ese botón; \"depof slep <segundos 1-60>\" espera ese tiempo mirando la web sin poder controlarla y luego devuelve lo que cambió (por ejemplo, esperar un café); \"depof tiempo\" activa la vista en tiempo real a 5 fps en lugar de capturas. Cada comando fijo responde \"ok server\"; un comando que no es fijo o que falla responde \"fallo no server\". Primero action=iniciar con autorizado=true (el usuario debe autorizar la prueba) y el user_name del dueño o de un colaborador aprobado; después action=comando con la sesion que devuelve cada respuesta.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "iniciar",
+                "comando"
+              ],
+              "description": "iniciar abre la web; comando ejecuta uno de los comandos fijos."
+            },
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio de depof."
+            },
+            "user_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Nombre de depof del dueño o de un colaborador aprobado del espacio."
+            },
+            "autorizado": {
+              "description": "Para iniciar: true solo si el usuario autorizó probar la web.",
+              "type": "boolean"
+            },
+            "comando": {
+              "description": "Para action=comando: exactamente uno de \"depof toque <texto>\", \"depof slep <segundos>\" o \"depof tiempo\".",
+              "type": "string",
+              "maxLength": 200
+            },
+            "sesion": {
+              "description": "Para action=comando: el valor sesion de la respuesta anterior de test_web.",
+              "type": "string",
+              "maxLength": 20000
+            }
+          },
+          "required": [
+            "action",
+            "space_id",
+            "user_name"
           ],
           "additionalProperties": false
         },
