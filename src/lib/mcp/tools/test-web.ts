@@ -7,7 +7,7 @@ import {
   summarizePage, validateTestWebCode, type TestWebSession,
 } from '../../test-web';
 
-const MAX_PAGE_BYTES = 1024 * 1024;
+const MAX_PAGE_BYTES = 5 * 1024 * 1024;
 const actionSchema = z.enum(['iniciar', 'accion_depof', 'accion_realizada', 'interfaz_verificada']);
 function reply(body: Record<string, unknown>, meta?: Record<string, unknown>) {
   const result: { content: { type: 'text'; text: string }[]; _meta?: Record<string, unknown> } = {
