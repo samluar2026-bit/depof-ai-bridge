@@ -32,7 +32,7 @@ export default defineTool({
     selector: z.string().max(500).optional().describe('Selector CSS del botón seguro que Claude decidió pulsar.'),
     mensaje: z.string().max(1200).optional().describe('Texto que Claude quiere mostrar como respuesta o resultado de verificación.'),
   },
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   ui: { app: testWebApp },
   handler: async ({ accion, space_id, user_name, autorizado, sesion, nombre, selector, mensaje }) => {
     try {
