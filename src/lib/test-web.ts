@@ -1,23 +1,64 @@
 // Helpers for the test_web MCP tool: fixed commands, stateless sessions,
 // building one runnable HTML page from a space and a static page summary.
 
-export const TEST_WEB_COMMANDS = [
-  'depof toque <texto del botón o enlace>',
-  'depof slep <segundos de 1 a 60>',
-  'depof tiempo',
-  'depof barra',
-  'depof escribir "<nombre de la casilla>" <texto>',
-] as const;
+export type TestWebAction =
+  | { type: 'click'; selector?: string; text?: string; x?: number; y?: number }
+  | { type: 'fill'; selector: string; text: string }
+  | { type: 'type'; selector: string; text: string }
+  | { type: 'press'; selector?: string; key: string }
+  | { type: 'select'; selector: string; value: string }
+  | { type: 'wait'; ms: number }
+  | { type: 'scroll'; selector?: string; x?: number; y?: number }
+  | { type: 'inspect'; selector?: string }
+  | { type: 'screenshot' };
 
 export const OK = 'ok server' as const;
 export const FAIL = 'fallo no server' as const;
 
-export type TestWebCommand =
-  | { cmd: 'toque'; target: string }
-  | { cmd: 'slep'; seconds: number }
-  | { cmd: 'tiempo' }
-  | { cmd: 'barra' }
-  | { cmd: 'escribir'; field: string; text: string };
+export const MAX_ACTIONS = 80;
+
+export function validateTestWebAction(value: unknown): TestWebAction | null {
+  if (!value || typeof value !== 'object') return null;
+  const a = value as Record<string, unknown>;
+  const str = (v: unknown, max = 500) => typeof v === 'string' && v.length > 0 && v.length <= max;
+  const selector = (v: unknown) => str(v, 500);
+  const coord = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 10000;
+  switch (a.type) {
+    case 'click':
+      if (a.selector !== undefined && !selector(a.selector)) return null;
+      if (a.text !== undefined && !str(a.text, 200)) return null;
+      if (a.x !== undefined && !coord(a.x)) return null;
+      if (a.y !== undefined && !coord(a.y)) return null;
+      if (!a.selector && !a.text && (a.x === undefined || a.y === undefined)) return null;
+      return { type: 'click', ...(a.selector ? { selector: a.selector as string } : {}), ...(a.text ? { text: a.text as string } : {}), ...(a.x !== undefined ? { x: a.x as number } : {}), ...(a.y !== undefined ? { y: a.y as number } : {}) };
+    case 'fill':
+    case 'type':
+      if (!selector(a.selector) || !str(a.text, 2000)) return null;
+      return { type: a.type, selector: a.selector as string, text: a.text as string };
+    case 'press':
+      if (a.selector !== undefined && !selector(a.selector)) return null;
+      if (!str(a.key, 40)) return null;
+      return { type: 'press', ...(a.selector ? { selector: a.selector as string } : {}), key: a.key as string };
+    case 'select':
+      if (!selector(a.selector) || typeof a.value !== 'string' || a.value.length > 500) return null;
+      return { type: 'select', selector: a.selector as string, value: a.value };
+    case 'wait':
+      if (typeof a.ms !== 'number' || !Number.isInteger(a.ms) || a.ms < 0 || a.ms > 60000) return null;
+      return { type: 'wait', ms: a.ms };
+    case 'scroll':
+      if (a.selector !== undefined && !selector(a.selector)) return null;
+      if (a.x !== undefined && !coord(a.x)) return null;
+      if (a.y !== undefined && !coord(a.y)) return null;
+      return { type: 'scroll', ...(a.selector ? { selector: a.selector as string } : {}), ...(a.x !== undefined ? { x: a.x as number } : {}), ...(a.y !== undefined ? { y: a.y as number } : {}) };
+    case 'inspect':
+      if (a.selector !== undefined && !selector(a.selector)) return null;
+      return { type: 'inspect', ...(a.selector ? { selector: a.selector as string } : {}) };
+    case 'screenshot':
+      return { type: 'screenshot' };
+    default:
+      return null;
+  }
+}
 
 export const MAX_SLEEP_SECONDS = 60;
 export const MAX_SESSION_COMMANDS = 40;
@@ -59,7 +100,7 @@ export function formatCommand(c: TestWebCommand): string {
   return 'depof tiempo';
 }
 
-export interface TestWebSession { v: 1; space_id: string; commands: TestWebCommand[] }
+export interface TestWebSession { v: 2; space_id: string; actions: TestWebAction[] }
 
 function toBase64Url(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -77,21 +118,16 @@ export function encodeSession(session: TestWebSession): string {
   return toBase64Url(JSON.stringify(session));
 }
 
-/** Decodes a session token. A token only carries the command history, never permissions. */
+/** Decodes a session token. A token only carries action history, never permissions. */
 export function decodeSession(token: string): TestWebSession | null {
   try {
     const data: unknown = JSON.parse(fromBase64Url(token));
     if (!data || typeof data !== 'object') return null;
-    const d = data as { v?: unknown; space_id?: unknown; commands?: unknown };
-    if (d.v !== 1 || typeof d.space_id !== 'string' || !Array.isArray(d.commands)) return null;
-    const commands: TestWebCommand[] = [];
-    for (const c of d.commands.slice(0, MAX_SESSION_COMMANDS)) {
-      if (!c || typeof c !== 'object') return null;
-      const parsed = parseTestWebCommand(formatCommand(c as TestWebCommand));
-      if (!parsed) return null;
-      commands.push(parsed);
-    }
-    return { v: 1, space_id: d.space_id, commands };
+    const d = data as { v?: unknown; space_id?: unknown; actions?: unknown };
+    if (d.v !== 2 || typeof d.space_id !== 'string' || !Array.isArray(d.actions) || d.actions.length > MAX_ACTIONS) return null;
+    const actions = d.actions.map(validateTestWebAction);
+    if (actions.some(action => !action)) return null;
+    return { v: 2, space_id: d.space_id, actions: actions as TestWebAction[] };
   } catch {
     return null;
   }
