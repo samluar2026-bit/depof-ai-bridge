@@ -170,9 +170,16 @@ const html = String.raw`<!doctype html>
     var target = mode === 'frame' ? pageDoc.documentElement : document.getElementById('dtw-stage');
     if (!target) return null;
     var html2canvas = await loadHtml2Canvas();
-    var canvas = await html2canvas(target, { useCORS: true, allowTaint: false, backgroundColor: '#ffffff', scale: 0.7, logging: false });
-    var dataUrl = canvas.toDataURL('image/jpeg', 0.68);
-    return { type: 'image', data: dataUrl.split(',')[1], mimeType: 'image/jpeg' };
+    var fields = Array.prototype.slice.call(pageDoc.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=""], [contenteditable=true]'));
+    var previous = fields.map(function(el){ return { el: el, color: el.style.color, textFill: el.style.webkitTextFillColor, textShadow: el.style.textShadow }; });
+    fields.forEach(function(item){ item.el.style.color = 'transparent'; item.el.style.webkitTextFillColor = 'transparent'; item.el.style.textShadow = 'none'; });
+    try {
+      var canvas = await html2canvas(target, { useCORS: true, allowTaint: false, backgroundColor: '#ffffff', scale: 0.7, logging: false });
+      var dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+      return { type: 'image', data: dataUrl.split(',')[1], mimeType: 'image/jpeg' };
+    } finally {
+      previous.forEach(function(item){ item.el.style.color = item.color; item.el.style.webkitTextFillColor = item.textFill; item.el.style.textShadow = item.textShadow; });
+    }
   }
   async function pushContext(force, withImage){
     var s = snapshot(); if (!s) return;
@@ -279,7 +286,16 @@ const html = String.raw`<!doctype html>
       else if (a.text) el = findTarget(a.text);
       else if (a.x !== undefined && a.y !== undefined) el = doc.elementFromPoint(a.x, a.y);
       if (!el) throw new Error('No se encontró el elemento que se debe pulsar.');
-      el.scrollIntoView({ block: 'center', inline: 'center' }); el.click();
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      var rect = el.getBoundingClientRect(), win = doc.defaultView;
+      var clientX = a.x !== undefined ? a.x : rect.left + rect.width / 2;
+      var clientY = a.y !== undefined ? a.y : rect.top + rect.height / 2;
+      var pointerOptions = { bubbles: true, cancelable: true, clientX: clientX, clientY: clientY, pointerType: 'mouse', button: 0 };
+      if (typeof win.PointerEvent === 'function') el.dispatchEvent(new win.PointerEvent('pointerdown', pointerOptions));
+      el.dispatchEvent(new win.MouseEvent('mousedown', pointerOptions));
+      if (typeof win.PointerEvent === 'function') el.dispatchEvent(new win.PointerEvent('pointerup', pointerOptions));
+      el.dispatchEvent(new win.MouseEvent('mouseup', pointerOptions));
+      el.dispatchEvent(new win.MouseEvent('click', pointerOptions));
     } else if (a.type === 'fill' || a.type === 'type') {
       el = queryOne(a.selector);
       if (!el) throw new Error('No se encontró el campo: ' + a.selector);
@@ -309,7 +325,8 @@ const html = String.raw`<!doctype html>
     } else if (a.type === 'inspect') {
       el = a.selector ? queryOne(a.selector) : doc.body;
       if (!el) throw new Error('No se encontró el elemento para inspeccionar.');
-      lastActionResult = { tipo: 'inspect', selector: a.selector || 'body', tag: el.tagName, texto: textOf(el).slice(0, 3000), html: el.outerHTML.slice(0, 5000) };
+      var isField = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable;
+      lastActionResult = { tipo: 'inspect', selector: a.selector || 'body', tag: el.tagName, texto: isField ? '' : textOf(el).slice(0, 3000), atributos: Array.prototype.slice.call(el.attributes || []).filter(function(attr){ return !/^(value|srcdoc)$/i.test(attr.name); }).map(function(attr){ return { nombre: attr.name, valor: attr.value.slice(0, 300) }; }).slice(0, 30), campo: isField ? { nombre: el.name || el.id || el.getAttribute('aria-label') || '', tipo: el.type || el.tagName.toLowerCase(), valor_oculto: !!(el.value || el.textContent), deshabilitado: !!el.disabled } : null };
     } else if (a.type !== 'screenshot') throw new Error('Tipo de acción no admitido.');
     if (a.type !== 'inspect') lastActionResult = { tipo: a.type, resultado: 'ok', destino: a.selector || a.text || null };
     log('Acción ' + a.type + ' → ok server', 'ok');
