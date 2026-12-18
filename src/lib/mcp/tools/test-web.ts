@@ -44,7 +44,9 @@ export default defineTool({
         const validCode = validateTestWebCode(code);
         if (!validCode) return fail('JavaScript no válido. Usa solo expresiones y llamadas page.* permitidas; sin DOM directo, bucles, funciones, red ni almacenamiento.');
         if (decoded.scripts.length >= MAX_SCRIPTS) return fail('La sesión llegó al límite de pruebas. Inicia una sesión nueva.');
-        session = { ...decoded, scripts: [...decoded.scripts, validCode] };
+        const scripts = [...decoded.scripts, validCode];
+        if (scripts.reduce((total, item) => total + item.length, 0) > 12000) return fail('La sesión llegó al límite de código acumulado. Inicia una sesión nueva.');
+        session = { ...decoded, scripts };
       }
       const [space, files] = await Promise.all([getSpace(space_id), loadSpaceSources(space_id)]);
       const page = buildTestPage(files);
