@@ -868,9 +868,9 @@
       {
         "name": "accion_depof",
         "title": "Acciones Depof en vista previa",
-        "description": "Carga una vista previa compartida del espacio y permite que Claude pulse botones seguros, comunique la respuesta elegida y muestre la verificación. Para React compila JSX/TSX, módulos locales y dependencias npm declaradas en package.json. Conserva la sesión devuelta entre llamadas. El iframe permanece aislado y bloquea acciones destructivas, envíos, compras, publicaciones, navegación, red, almacenamiento, cookies y credenciales.",
+        "description": "Carga una vista previa compartida del espacio y permite que Claude pulse botones seguros, comunique la respuesta elegida y muestre la verificación. Para React compila JSX/TSX, módulos locales y dependencias npm declaradas en package.json. La compilación carga esbuild desde el servidor y paquetes declarados desde esm.sh. Las acciones de Claude se limitan a page.*; no pueden invocar directamente red, almacenamiento, cookies ni credenciales.",
         "annotations": {
-          "readOnlyHint": true,
+          "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": false
