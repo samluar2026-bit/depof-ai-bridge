@@ -27,7 +27,7 @@ const html = String.raw`<!doctype html>
   var nextId=1,pending={},frame=null,mountedHtml='',executed=0,queue=[],busy=false,lastContext='',frameReadyResolve=null,frameReadyComplete=false,frameLoadComplete=false,runtimeErrors=[];
   var wrap=document.getElementById('dtw-wrap'),summary=document.getElementById('dtw-summary'),logBox=document.getElementById('dtw-log'),state=document.getElementById('dtw-state');
   function post(m){try{parent.postMessage(m,'*')}catch(e){}}
-  function request(method,params){var id=nextId++;post({jsonrpc:'2.0',id:id,method:method,params:params||{}});return new Promise(function(resolve,reject){pending[id]={resolve:resolve,reject:reject};setTimeout(function(){if(pending[id]){delete pending[id];reject(new Error('timeout'))}},900000)})}
+  function request(method,params,timeoutMs){var id=nextId++,limit=Math.max(100,Number(timeoutMs)||900000);return new Promise(function(resolve,reject){pending[id]={resolve:resolve,reject:reject};post({jsonrpc:'2.0',id:id,method:method,params:params||{}});setTimeout(function(){if(pending[id]){delete pending[id];reject(new Error(method+' timeout after '+limit+' ms'))}},limit)})}
   function notify(method,params){post({jsonrpc:'2.0',method:method,params:params||{}})}
   function log(t,c){var d=document.createElement('div');d.className=c||'';d.textContent=t;logBox.appendChild(d);logBox.scrollTop=logBox.scrollHeight}
   function setState(t){state.textContent=t}
@@ -99,7 +99,7 @@ screenshot:async function(){var clone=document.body.cloneNode(true);clone.queryS
     setState('lista · captura + texto');
   }
   async function processQueue(){if(busy)return;busy=true;try{while(queue.length)await render(queue.shift())}finally{busy=false}}
-  request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'accion-depof',version:'2.0.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}}).then(function(){notify('ui/notifications/initialized',{});notify('ui/notifications/size-changed',{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight})}).catch(function(){notify('ui/notifications/initialized',{})});
+  setState('inicializando conexión MCP');request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'accion-depof',version:'2.0.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},4000).then(function(result){if(!result||typeof result!=='object')throw new Error('ui/initialize devolvió una respuesta inválida');notify('ui/notifications/initialized',{});setState('conexión MCP inicializada');notify('ui/notifications/size-changed',{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight})}).catch(function(err){setState('error al inicializar MCP');log('No se pudo completar ui/initialize: '+String(err&&err.message||err),'bad')});
 })();
 </script></body></html>`;
 
