@@ -95,7 +95,7 @@ screenshot:async function(){var clone=document.body.cloneNode(true);clone.queryS
     log('Resultado enviado al modelo.','ok');
   }
   async function render(result){
-    var data=result&&result._meta&&result._meta.accion_depof;if(!data||!data.html){log('La respuesta no contiene una web.','bad');return}
+    var data=result&&(result._meta&&result._meta.accion_depof||result.structuredContent&&result.structuredContent.accion_depof||result.accion_depof);if(!data||typeof data.html!=='string'||!data.html.trim()){log('La respuesta no contiene el HTML de la web de este space_id.','bad');return}
     document.getElementById('dtw-name').textContent=data.space_name||'espacio';
     if(data.event){
       var event=data.event,kind=event.tipo||'evento',label=event.nombre||kind,message=event.mensaje||'';
