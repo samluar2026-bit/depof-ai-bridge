@@ -1,16 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 const SOURCES: Record<string, string[]> = {
-  react: [
-    'https://unpkg.com/react@18/umd/react.production.min.js',
-    'https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js',
-  ],
-  'react-dom': [
-    'https://unpkg.com/react-dom@18/umd/react-dom.production.min.js',
-    'https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js',
-  ],
   esbuild: [
     'https://unpkg.com/esbuild-wasm@0.25.5/lib/browser.min.js',
     'https://cdn.jsdelivr.net/npm/esbuild-wasm@0.25.5/lib/browser.min.js',
