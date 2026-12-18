@@ -3,15 +3,27 @@ import { z } from 'zod';
 import { getSpace, getSpaceRoles, loadSpaceSources } from '../../depof.server';
 import { testWebApp } from '../apps/test-web-view';
 import {
-  FAIL, MAX_SESSION_COMMANDS, OK, TEST_WEB_COMMANDS, buildTestPage, decodeSession, encodeSession,
-  fieldExists, formatCommand, parseTestWebCommand, summarizePage, toqueTargetExists, type TestWebCommand,
+  FAIL, MAX_ACTIONS, OK, buildTestPage, decodeSession, encodeSession, summarizePage,
+  validateTestWebAction, type TestWebAction,
 } from '../../test-web';
 
 const MAX_PAGE_BYTES = 1024 * 1024;
 
+const actionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('click'), selector: z.string().max(500).optional(), text: z.string().max(200).optional(), x: z.number().min(-10000).max(10000).optional(), y: z.number().min(-10000).max(10000).optional() }),
+  z.object({ type: z.literal('fill'), selector: z.string().min(1).max(500), text: z.string().max(2000) }),
+  z.object({ type: z.literal('type'), selector: z.string().min(1).max(500), text: z.string().max(2000) }),
+  z.object({ type: z.literal('press'), selector: z.string().max(500).optional(), key: z.string().min(1).max(40) }),
+  z.object({ type: z.literal('select'), selector: z.string().min(1).max(500), value: z.string().max(500) }),
+  z.object({ type: z.literal('wait'), ms: z.number().int().min(0).max(60000) }),
+  z.object({ type: z.literal('scroll'), selector: z.string().max(500).optional(), x: z.number().min(-10000).max(10000).optional(), y: z.number().min(-10000).max(10000).optional() }),
+  z.object({ type: z.literal('inspect'), selector: z.string().max(500).optional() }),
+  z.object({ type: z.literal('screenshot') }),
+]);
+
 function reply(body: Record<string, unknown>, meta?: Record<string, unknown>) {
   const result: { content: { type: 'text'; text: string }[]; _meta?: Record<string, unknown> } = {
-    content: [{ type: 'text', text: JSON.stringify({ ...body, comandos_disponibles: TEST_WEB_COMMANDS }) }],
+    content: [{ type: 'text', text: JSON.stringify(body) }],
   };
   if (meta) result._meta = meta;
   return result;
@@ -22,33 +34,33 @@ const fail = (motivo: string, extra: Record<string, unknown> = {}) => reply({ re
 export default defineTool({
   name: 'test_web',
   title: 'Probar una web',
-  description: 'Probar una web: abre la web de un espacio de depof en una vista previa en vivo (iframe), muestra debajo un resumen completo de lo visible y envía ese resumen actualizado al contexto de la IA. Incluye texto, encabezados, botones, enlaces, campos sin valores privados, imágenes, recursos cargados y errores detectados. La IA puede analizar el resumen para diagnosticar problemas. La controla SOLO con comandos fijos. Comandos disponibles (no uses ningún otro): "depof toque <texto del botón o enlace>" pulsa ese botón; "depof slep <segundos 1-60>" espera ese tiempo mirando la web sin poder controlarla y luego devuelve lo que cambió (por ejemplo, esperar un café); "depof tiempo" activa la vista en tiempo real a 5 fps en lugar de capturas; "depof barra" pulsa la barra espaciadora en la web (por ejemplo, para saltar en un juego o pulsar el botón enfocado); "depof escribir \"<nombre de la casilla>\" <texto>" escribe ese texto en la casilla (se busca por placeholder, name, id o etiqueta; el nombre va entre comillas). Cada comando fijo responde "ok server"; un comando que no es fijo o que falla responde "fallo no server". Primero action=iniciar con autorizado=true (el usuario debe autorizar la prueba) y el user_name del dueño o de un colaborador aprobado; después action=comando con la sesion que devuelve cada respuesta.',
+  description: 'Abre la web de un espacio Depof en una vista previa viva. Después de que el usuario autorice, permite automatización del DOM mediante acciones estructuradas: click por selector/texto/coordenadas, fill, type, press, select, wait, scroll, inspect y screenshot. La app ejecuta estas acciones con APIs del navegador sobre la página real; no admite eval ni ejecución de código arbitrario. Después de cada acción captura la página y envía una imagen al contexto visual del modelo junto con un resumen técnico sin valores privados. La IA debe observar la imagen y el resultado antes de decidir la siguiente acción. Usa action=iniciar primero con autorizado=true y el user_name del dueño o colaborador aprobado; luego action=ejecutar con accion y la sesion más reciente.',
   inputSchema: {
-    action: z.enum(['iniciar', 'comando']).describe('iniciar abre la web; comando ejecuta uno de los comandos fijos.'),
-    space_id: z.uuid().describe('UUID del espacio de depof.'),
-    user_name: z.string().min(1).max(80).describe('Nombre de depof del dueño o de un colaborador aprobado del espacio.'),
+    action: z.enum(['iniciar', 'ejecutar']).describe('iniciar abre la web; ejecutar realiza una acción estructurada en la página.'),
+    space_id: z.uuid().describe('UUID del espacio de Depof.'),
+    user_name: z.string().min(1).max(80).describe('Nombre de Depof del dueño o colaborador aprobado del espacio.'),
     autorizado: z.boolean().optional().describe('Para iniciar: true solo si el usuario autorizó probar la web.'),
-    comando: z.string().max(700).optional().describe('Para action=comando: exactamente uno de "depof toque <texto>", "depof slep <segundos>", "depof tiempo", "depof barra" o "depof escribir \"<casilla>\" <texto>".'),
-    sesion: z.string().max(20000).optional().describe('Para action=comando: el valor sesion de la respuesta anterior de test_web.'),
+    accion: actionSchema.optional().describe('Acción del navegador. Usa selectores CSS o texto visible; no envíes código JavaScript arbitrario.'),
+    sesion: z.string().max(20000).optional().describe('Sesión devuelta por la llamada anterior de test_web.'),
   },
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   ui: { app: testWebApp },
-  handler: async ({ action, space_id, user_name, autorizado, comando, sesion }) => {
+  handler: async ({ action, space_id, user_name, autorizado, accion, sesion }) => {
     try {
       const role = (await getSpaceRoles([space_id], user_name))[space_id] ?? 'visitor';
       if (role === 'visitor') return fail('No autorizado: test_web solo funciona en espacios donde user_name es el dueño o un colaborador aprobado.');
 
-      let commands: TestWebCommand[] = [];
-      let current: TestWebCommand | null = null;
+      let actions: TestWebAction[] = [];
+      let current: TestWebAction | null = null;
       if (action === 'iniciar') {
         if (autorizado !== true) return fail('Falta la autorización: pregunta al usuario si autoriza probar la web y vuelve a llamar con autorizado=true.');
       } else {
         const session = sesion ? decodeSession(sesion) : null;
         if (!session || session.space_id !== space_id) return fail('Sesión no válida: empieza con action=iniciar.');
-        current = comando ? parseTestWebCommand(comando) : null;
-        if (!current) return fail('Ese comando no es fijo. Usa solo los comandos disponibles.', { comando: comando ?? null, sesion });
-        if (session.commands.length >= MAX_SESSION_COMMANDS) return fail('La sesión llegó al límite de comandos: vuelve a iniciar.', { sesion });
-        commands = session.commands;
+        current = accion ? validateTestWebAction(accion) : null;
+        if (!current) return fail('Acción no válida. Usa una acción estructurada admitida.', { accion: accion ?? null, sesion });
+        if (session.actions.length >= MAX_ACTIONS) return fail('La sesión llegó al límite de acciones: vuelve a iniciar.', { sesion });
+        actions = session.actions;
       }
 
       const [space, files] = await Promise.all([getSpace(space_id), loadSpaceSources(space_id)]);
@@ -57,31 +69,20 @@ export default defineTool({
       if (new TextEncoder().encode(page.html).length > MAX_PAGE_BYTES) return fail('La página pasa de 1 MB y no se puede mostrar en la vista previa.');
       const summary = summarizePage(page.html);
 
-      if (current?.cmd === 'toque' && !toqueTargetExists(current.target, summary, files)) {
-        return fail(`No hay ningún botón o enlace "${current.target}" en esta web.`, { comando: formatCommand(current), sesion, pagina: summary });
-      }
-      if (current?.cmd === 'escribir' && !fieldExists(current.field, summary, files)) {
-        return fail(`No hay ninguna casilla "${current.field}" en esta web.`, { comando: formatCommand(current), sesion, pagina: summary });
-      }
-      if (current?.cmd === 'slep') await new Promise(resolve => setTimeout(resolve, current.seconds * 1000));
-      if (current) commands = [...commands, current];
-
-      const nextSession = encodeSession({ v: 1, space_id, commands });
-      const done = current ? formatCommand(current) : 'iniciar';
+      if (current) actions = [...actions, current];
+      const nextSession = encodeSession({ v: 2, space_id, actions });
       return reply({
         resultado: OK,
-        comando: done,
+        accion: current ?? 'iniciar',
         espacio: space.name,
         archivo: page.entry,
         sesion: nextSession,
         pagina: summary,
         nota: page.note,
-        vista: current?.cmd === 'slep'
-          ? `Esperé ${current.seconds} s. La vista en vivo repite la sesión y envía el estado actualizado de la web.`
-          : current?.cmd === 'tiempo'
-            ? 'Vista en tiempo real activada a 5 fps: el estado de la web se actualiza solo mientras cambia.'
-            : 'La vista previa en vivo muestra la web y envía su estado real (texto, botones y campos) cuando termina cada comando.',
-      }, { depof_test_web: { html: page.html, commands, space_name: space.name } });
+        vista: current
+          ? 'La app ejecutará la acción en la página, capturará una imagen y la enviará al contexto visual del modelo.'
+          : 'Web cargada. La app capturará una imagen inicial y la enviará al contexto visual del modelo.',
+      }, { depof_test_web: { html: page.html, actions, space_name: space.name } });
     } catch (error) {
       throw new ToolError(error instanceof Error ? error.message : 'No se pudo probar la web.');
     }
