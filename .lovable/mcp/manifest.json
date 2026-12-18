@@ -868,7 +868,7 @@
       {
         "name": "test_web",
         "title": "Probar una web",
-        "description": "Abre una vista previa viva y permite automatizar la página con acciones estructuradas del navegador. Tras cada acción, captura la página como imagen y la envía al contexto visual del modelo junto con metadatos técnicos sin valores privados. No admite eval ni código arbitrario.",
+        "description": "Abre una vista previa viva y permite automatizar la página con acciones estructuradas del navegador. Tras cada acción, captura la página y, si el cliente anuncia soporte para imágenes, envía la captura al contexto visual del modelo junto con metadatos técnicos sin valores privados. No admite eval ni código arbitrario.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,
