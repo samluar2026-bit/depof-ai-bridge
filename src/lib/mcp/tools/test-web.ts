@@ -34,7 +34,7 @@ const fail = (motivo: string, extra: Record<string, unknown> = {}) => reply({ re
 export default defineTool({
   name: 'test_web',
   title: 'Probar una web',
-  description: 'Abre la web de un espacio Depof en una vista previa viva. Después de que el usuario autorice, permite automatización del DOM mediante acciones estructuradas: click por selector/texto/coordenadas, fill, type, press, select, wait, scroll, inspect y screenshot. La app ejecuta estas acciones con APIs del navegador sobre la página real; no admite eval ni ejecución de código arbitrario. Después de cada acción captura la página y envía una imagen al contexto visual del modelo junto con un resumen técnico sin valores privados. La IA debe observar la imagen y el resultado antes de decidir la siguiente acción. Usa action=iniciar primero con autorizado=true y el user_name del dueño o colaborador aprobado; luego action=ejecutar con accion y la sesion más reciente.',
+  description: 'Abre la web de un espacio Depof en una vista previa viva. Después de que el usuario autorice, permite automatización del DOM mediante acciones estructuradas: click por selector/texto/coordenadas, fill, type, press, select, wait, scroll, inspect y screenshot. La app ejecuta estas acciones con APIs del navegador sobre la página real; no admite eval ni ejecución de código arbitrario. Después de cada acción captura la página y, si el cliente anuncia soporte para imágenes, envía la captura al contexto visual del modelo junto con un resumen técnico sin valores privados. La IA debe observar la imagen y el resultado antes de decidir la siguiente acción. Usa action=iniciar primero con autorizado=true y el user_name del dueño o colaborador aprobado; luego action=ejecutar con accion y la sesion más reciente.',
   inputSchema: {
     action: z.enum(['iniciar', 'ejecutar']).describe('iniciar abre la web; ejecutar realiza una acción estructurada en la página.'),
     space_id: z.uuid().describe('UUID del espacio de Depof.'),
@@ -80,8 +80,8 @@ export default defineTool({
         pagina: summary,
         nota: page.note,
         vista: current
-          ? 'La app ejecutará la acción en la página, capturará una imagen y la enviará al contexto visual del modelo.'
-          : 'Web cargada. La app capturará una imagen inicial y la enviará al contexto visual del modelo.',
+          ? 'La app ejecutará la acción en la página y enviará una captura al contexto visual si el cliente admite imágenes.'
+          : 'Web cargada. La app capturará una imagen inicial y la enviará al contexto visual si el cliente admite imágenes.',
       }, { depof_test_web: { html: page.html, actions, space_name: space.name } });
     } catch (error) {
       throw new ToolError(error instanceof Error ? error.message : 'No se pudo probar la web.');
