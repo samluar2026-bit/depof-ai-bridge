@@ -4,15 +4,24 @@ const html = String.raw`<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Depof accion_depof</title>
 <style>
-html,body{margin:0;padding:0;background:#0b1220;color:#e6edf3;font-family:ui-monospace,monospace}
-#dtw-bar{display:flex;gap:8px;align-items:center;padding:9px 10px;border-bottom:1px solid #1f2a3d;font-size:12px;flex-wrap:wrap}
-#dtw-logo{color:#39ff88;font-weight:700}.pill{border:1px solid #1f2a3d;border-radius:999px;padding:3px 8px;color:#9fb0c7}
-#dtw-wrap{height:460px;background:#fff}#dtw-frame{width:100%;height:100%;border:0;display:block;background:#fff}
-#dtw-summary{padding:8px 10px;border-top:1px solid #1f2a3d;font-size:11px;line-height:1.45;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#c8d5e6;background:#101a2b}
-#dtw-log{margin:0;padding:8px 10px;font-size:12px;max-height:130px;overflow:auto;border-top:1px solid #1f2a3d}.ok{color:#39ff88}.bad{color:#ff6b6b}.info{color:#58a6ff}
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#171b22;color:#edf1f5}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#171b22;color:#edf1f5}
+#dtw-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:13px 16px;background:#202630;border-bottom:1px solid #343d49}
+#dtw-logo{color:#a4f36b;font-family:ui-monospace,monospace;font-weight:800;font-size:15px;letter-spacing:-.04em}
+.pill{display:inline-flex;align-items:center;min-height:26px;padding:4px 10px;border:1px solid #414b58;border-radius:999px;background:#29313c;color:#c4ced9;font-size:11px}
+#dtw-state{margin-left:auto}
+#dtw-wrap{height:min(62vh,560px);min-height:300px;margin:14px 14px 0;overflow:hidden;border:1px solid #3a4653;border-radius:10px;background:#fff}
+#dtw-frame{width:100%;height:100%;border:0;display:block;background:#fff}
+#dtw-loading{height:100%;display:grid;place-content:center;gap:10px;text-align:center;color:#aab6c4;background:#202630;font-size:13px}
+#dtw-loading:before{content:"";width:22px;height:22px;margin:auto;border:2px solid #465362;border-top-color:#a4f36b;border-radius:50%;animation:dtw-spin .8s linear infinite}
+@keyframes dtw-spin{to{transform:rotate(360deg)}}
+#dtw-summary{margin:12px 14px 0;padding:12px 14px;border:1px solid #343e4a;border-radius:9px;background:#202630;color:#cbd5df;font:12px/1.55 ui-monospace,monospace;max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#dtw-log{margin:12px 14px 14px;padding:12px 14px;border:1px solid #343e4a;border-radius:9px;background:#202630;font-size:12px;line-height:1.5;max-height:140px;overflow:auto}
+#dtw-log>div+div{margin-top:5px}.ok{color:#a4f36b}.bad{color:#ff8585}.info{color:#9ebeff}
+@media(max-width:480px){#dtw-bar{padding:11px 12px}#dtw-wrap{margin:10px 10px 0;min-height:260px;height:55vh}#dtw-summary,#dtw-log{margin-left:10px;margin-right:10px}}
 </style></head><body>
-<div id="dtw-bar"><span id="dtw-logo">depof · accion_depof</span><span id="dtw-name" class="pill">cargando…</span><span id="dtw-state" class="pill">esperando</span></div>
-<div id="dtw-wrap"></div><div id="dtw-summary">Resumen textual de la web · esperando…</div><div id="dtw-log"><div class="info">Esperando la página del espacio…</div></div>
+<div id="dtw-bar"><span id="dtw-logo">depof mcp</span><span id="dtw-name" class="pill">Cargando espacio…</span><span id="dtw-state" class="pill">Preparando vista</span></div>
+<div id="dtw-wrap"><div id="dtw-loading">Conectando con la vista previa compartida…</div></div><div id="dtw-summary">La información de la página aparecerá aquí.</div><div id="dtw-log"><div class="info">Esperando la página del espacio…</div></div>
 <script>
 (function(){
   var nextId=1,pending={},frame=null,mountedHtml='',executed=0,queue=[],busy=false,lastContext='',frameReadyResolve=null,frameReadyComplete=false,frameLoadComplete=false,runtimeErrors=[];
