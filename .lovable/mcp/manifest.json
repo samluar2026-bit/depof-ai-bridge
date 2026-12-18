@@ -866,11 +866,11 @@
         "outputSchema": null
       },
       {
-        "name": "accion_depof",
-        "title": "Acciones Depof en vista previa",
-        "description": "Carga una vista previa compartida del espacio y permite que Claude escriba en campos de texto no sensibles y pulse botones seguros, comunique respuestas y verifique resultados. La escritura usa escribir_texto con selector y texto; los botones usan accion_depof. Los resultados se envían al modelo sin bloquear la vista si el cliente no confirma la actualización del contexto. Para React compila JSX/TSX, módulos locales y dependencias npm declaradas en package.json. Las acciones se limitan a page.*; no pueden invocar directamente red, almacenamiento, cookies ni credenciales.",
+        "name": "test_web",
+        "title": "Probar una web",
+        "description": "Probar una web: abre la web de un espacio de depof en una vista previa en vivo (iframe) y la controla SOLO con comandos fijos. Comandos disponibles (no uses ningún otro): \"depof toque <texto del botón o enlace>\" pulsa ese botón; \"depof slep <segundos 1-60>\" espera ese tiempo mirando la web sin poder controlarla y luego devuelve lo que cambió (por ejemplo, esperar un café); \"depof tiempo\" activa la vista en tiempo real a 5 fps en lugar de capturas. Cada comando fijo responde \"ok server\"; un comando que no es fijo o que falla responde \"fallo no server\". Primero action=iniciar con autorizado=true (el usuario debe autorizar la prueba) y el user_name del dueño o de un colaborador aprobado; después action=comando con la sesion que devuelve cada respuesta.",
         "annotations": {
-          "readOnlyHint": false,
+          "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": true
@@ -879,61 +879,43 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
-            "accion": {
+            "action": {
               "type": "string",
               "enum": [
                 "iniciar",
-                "accion_depof",
-                "escribir_texto",
-                "accion_realizada",
-                "interfaz_verificada"
+                "comando"
               ],
-              "description": "Acción que se ejecutará en la sesión compartida."
+              "description": "iniciar abre la web; comando ejecuta uno de los comandos fijos."
             },
             "space_id": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-              "description": "UUID del espacio Depof autorizado."
+              "description": "UUID del espacio de depof."
             },
             "user_name": {
               "type": "string",
               "minLength": 1,
               "maxLength": 80,
-              "description": "Nombre Depof del dueño o colaborador aprobado."
+              "description": "Nombre de depof del dueño o de un colaborador aprobado del espacio."
             },
             "autorizado": {
-              "type": "boolean",
-              "description": "Debe ser true al iniciar, solo tras autorización explícita del usuario."
+              "description": "Para iniciar: true solo si el usuario autorizó probar la web.",
+              "type": "boolean"
+            },
+            "comando": {
+              "description": "Para action=comando: exactamente uno de \"depof toque <texto>\", \"depof slep <segundos>\" o \"depof tiempo\".",
+              "type": "string",
+              "maxLength": 200
             },
             "sesion": {
+              "description": "Para action=comando: el valor sesion de la respuesta anterior de test_web.",
               "type": "string",
-              "maxLength": 20000,
-              "description": "Token devuelto por la llamada anterior; conserva el más reciente."
-            },
-            "nombre": {
-              "type": "string",
-              "maxLength": 120,
-              "description": "Nombre breve de la acción o del evento."
-            },
-            "selector": {
-              "type": "string",
-              "maxLength": 500,
-              "description": "Selector CSS del botón o campo de texto no sensible."
-            },
-            "mensaje": {
-              "type": "string",
-              "maxLength": 1200,
-              "description": "Texto de la respuesta o del resultado de verificación que Claude quiere mostrar."
-            },
-            "texto": {
-              "type": "string",
-              "maxLength": 500,
-              "description": "Texto que se escribirá en un campo de texto visible y no sensible."
+              "maxLength": 20000
             }
           },
           "required": [
-            "accion",
+            "action",
             "space_id",
             "user_name"
           ],
