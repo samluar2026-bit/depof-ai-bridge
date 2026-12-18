@@ -41,7 +41,7 @@ const html = String.raw`<!doctype html>
   var wrap = document.getElementById('dtw-wrap'), lock = document.getElementById('dtw-lock'), lockText = document.getElementById('dtw-lock-text');
   var logBox = document.getElementById('dtw-log'), stateEl = document.getElementById('dtw-state'), fpsEl = document.getElementById('dtw-fps');
   var summaryBox = document.getElementById('dtw-summary');
-  var pageDoc = null, mode = 'frame', mountedHtml = '', executedCommands = 0, processingResult = false, queuedResult = null, pageErrors = [], pageObserver = null;
+  var pageDoc = null, mode = 'frame', mountedHtml = '', executedCommands = 0, processingResult = false, queuedResults = [], pageErrors = [], pageObserver = null;
 
   function post(msg){ try { window.parent.postMessage(msg, '*'); } catch (e) {} }
   function request(method, params){
@@ -271,10 +271,10 @@ const html = String.raw`<!doctype html>
     pushContext(true); sizeChanged();
   }
   async function onResult(result){
-    queuedResult = result;
+    queuedResults.push(result);
     if (processingResult) return;
     processingResult = true;
-    try { while (queuedResult) { var next = queuedResult; queuedResult = null; await renderResult(next); } }
+    try { while (queuedResults.length) { var next = queuedResults.shift(); await renderResult(next); } }
     finally { processingResult = false; }
   }
 
