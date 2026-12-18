@@ -45,7 +45,7 @@ html,body{margin:0;padding:0;background:#0b1220;color:#e6edf3;font-family:ui-mon
   function runInFrame(code){
     if(!frame||!frame.contentWindow)return Promise.reject(Error('La vista aislada no está lista'));
     var id=nextId++;
-    return new Promise(function(resolve,reject){pending['frame_'+id]={resolve:resolve,reject:reject};frame.contentWindow.postMessage({type:'depof-run',id:id,code:code},'*');setTimeout(function(){if(pending['frame_'+id]){delete pending['frame_'+id];reject(Error('La prueba tardó demasiado; recarga la vista.'))}},15000)});
+    return new Promise(function(resolve,reject){pending['frame_'+id]={resolve:resolve,reject:reject};frame.contentWindow.postMessage({type:'depof-run',id:id,code:code},'*');setTimeout(function(){if(pending['frame_'+id]){delete pending['frame_'+id];reject(Error('La prueba tardó demasiado; recarga la vista.'))}},900000)});
   }
   window.addEventListener('message',function(e){
     if(e.source!==parent&&(!frame||e.source!==frame.contentWindow))return;
