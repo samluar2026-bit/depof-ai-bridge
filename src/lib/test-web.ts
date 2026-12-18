@@ -100,7 +100,8 @@ export interface BuiltPage { entry: string; html: string; inlined: string[]; not
 export function buildTestPage(files: { path: string; content: string }[]): BuiltPage | null {
   const byPath = new Map(files.map(f => [normalizePath(f.path), f.content]));
   const htmlFiles = [...byPath.keys()].filter(p => /\.html?$/i.test(p));
-  const hasRunnableSource = [...byPath.keys()].some(path => /\.(jsx|tsx|py)$/i.test(path));
+  const hasReactPackage = /\"react\"\s*:/i.test(byPath.get('package.json') ?? '');
+  const hasRunnableSource = [...byPath.keys()].some(path => /\.(jsx|tsx|py)$/i.test(path) || (hasReactPackage && /\.(js|ts)$/i.test(path)));
   const entry = (byPath.has('index.html') ? 'index.html' : htmlFiles.find(p => /(^|\/)index\.html?$/i.test(p)) ?? htmlFiles[0])
     ?? (hasRunnableSource ? '__depof_test_web_auto__.html' : undefined);
   if (!entry) return null;
