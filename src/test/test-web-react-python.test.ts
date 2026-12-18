@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildTestPage } from '@/lib/test-web';
+import { testWebApp } from '@/lib/mcp/apps/test-web-view';
 
 describe('test_web React and Python preview', () => {
   it('bundles a React project with local modules and npm dependencies', () => {
@@ -31,5 +32,21 @@ describe('test_web React and Python preview', () => {
     expect(page?.html).toContain('depof-python-output');
     expect(page?.inlined).toContain('main.py');
     expect(page?.note).toContain('Python mediante Pyodide');
+  });
+});
+
+
+describe('accion_depof real-time event delivery', () => {
+  const appHtml = (testWebApp as any).html as string;
+
+  it('forwards action and event details with the page evidence', () => {
+    expect(appHtml).toContain('evento:eventSent?null:(data.event||null)');
+    expect(appHtml).toContain('accion:data.accion||null');
+    expect(appHtml).toContain('else if(data.event&&!eventSent)');
+  });
+
+  it('sends event-only updates when no new button script runs', () => {
+    expect(appHtml).toContain('evento:data.event||null');
+    expect(appHtml).toContain("notify('ui/message',{role:'user',content:content})");
   });
 });
