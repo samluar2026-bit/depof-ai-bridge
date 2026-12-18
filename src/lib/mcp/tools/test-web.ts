@@ -8,7 +8,7 @@ import {
 } from '../../test-web';
 
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
-const actionSchema = z.enum(['iniciar', 'accion_depof', 'accion_realizada', 'interfaz_verificada']);
+const actionSchema = z.enum(['iniciar', 'accion_depof', 'escribir_texto', 'accion_realizada', 'interfaz_verificada']);
 function reply(body: Record<string, unknown>, meta?: Record<string, unknown>) {
   const result: { content: { type: 'text'; text: string }[]; _meta?: Record<string, unknown> } = {
     content: [{ type: 'text', text: JSON.stringify(body) }],
@@ -29,12 +29,13 @@ export default defineTool({
     autorizado: z.boolean().optional().describe('Debe ser true al iniciar, solo tras autorización explícita del usuario.'),
     sesion: z.string().max(20000).optional().describe('Token devuelto por la llamada anterior.'),
     nombre: z.string().max(120).optional().describe('Nombre breve de la acción, por ejemplo: Pulsar + Nuevo chat.'),
-    selector: z.string().max(500).optional().describe('Selector CSS del botón seguro que Claude decidió pulsar.'),
+    selector: z.string().max(500).optional().describe('Selector CSS del botón o campo de texto no sensible.'),
+    texto: z.string().max(500).optional().describe('Texto que se escribirá en un campo de texto visible y no sensible.'),
     mensaje: z.string().max(1200).optional().describe('Texto que Claude quiere mostrar como respuesta o resultado de verificación.'),
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   ui: { app: testWebApp },
-  handler: async ({ accion, space_id, user_name, autorizado, sesion, nombre, selector, mensaje }) => {
+  handler: async ({ accion, space_id, user_name, autorizado, sesion, nombre, selector, texto, mensaje }) => {
     try {
       const role = (await getSpaceRoles([space_id], user_name))[space_id] ?? 'visitor';
       if (role === 'visitor') return fail('No autorizado: solo el dueño o un colaborador aprobado puede controlar esta vista previa.');
@@ -56,6 +57,13 @@ export default defineTool({
         if (session.scripts.length >= MAX_SCRIPTS) return fail('La sesión llegó al límite de acciones. Inicia una sesión nueva.');
         session = { ...session, scripts: [...session.scripts, script] };
         event = { tipo: 'accion_depof', nombre: nombre?.trim() || 'Botón pulsado', mensaje: mensaje?.trim() || `Claude intentó pulsar: ${selector}` };
+      } else if (accion === 'escribir_texto') {
+        if (!selector?.trim() || typeof texto !== 'string' || !texto.length) return fail('Faltan el selector del campo y el texto que se escribirá.');
+        script = validateTestWebCode(`await page.fill(${JSON.stringify(selector)}, ${JSON.stringify(texto)}); await page.inspect('body');`);
+        if (!script) return fail('No se pudo validar la escritura. Usa un selector CSS sencillo y un campo de texto no sensible.');
+        if (session.scripts.length >= MAX_SCRIPTS) return fail('La sesión llegó al límite de acciones. Inicia una sesión nueva.');
+        session = { ...session, scripts: [...session.scripts, script] };
+        event = { tipo: 'escribir_texto', nombre: nombre?.trim() || 'Texto escrito', mensaje: `Claude escribió ${texto.length} caracteres en ${selector}` };
       } else if (accion === 'accion_realizada') {
         event = { tipo: 'accion_realizada', nombre: nombre?.trim() || 'Respuesta de Claude', mensaje: mensaje?.trim() || 'Claude comunicó una respuesta.' };
       } else if (accion === 'interfaz_verificada') {
