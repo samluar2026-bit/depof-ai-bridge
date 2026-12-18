@@ -94,8 +94,24 @@ screenshot:async function(){var clone=document.body.cloneNode(true);clone.queryS
     request('ui/update-model-context',{content:content,structuredContent:{accion_depof:payload}}).then(function(){log('Contexto actualizado.','ok')}).catch(function(err){log('El cliente no confirmó la actualización del contexto: '+String(err&&err.message||err),'bad')});
     log('Resultado enviado al modelo.','ok');
   }
+  function unwrapToolResult(params){
+    var candidates=[params,params&&params.result,params&&params.toolResult,params&&params.tool_result,params&&params.content];
+    for(var i=0;i<candidates.length;i++){
+      var item=candidates[i];if(!item)continue;
+      if(Array.isArray(item)){
+        for(var j=0;j<item.length;j++){
+          var part=item[j];if(part&&part.type==='text'&&typeof part.text==='string'){
+            try{var parsed=JSON.parse(part.text);if(parsed&&typeof parsed==='object')candidates.push(parsed)}catch(e){}
+          }
+        }
+      }
+      if(item&&typeof item==='object'&&(item._meta||item.structuredContent||item.accion_depof))return item;
+    }
+    return params||{};
+  }
   async function render(result){
-    var data=result&&(result._meta&&result._meta.accion_depof||result.structuredContent&&result.structuredContent.accion_depof||result.accion_depof);if(!data||typeof data.html!=='string'||!data.html.trim()){log('La respuesta no contiene el HTML de la web de este space_id.','bad');return}
+    result=unwrapToolResult(result);
+    var data=result&&(result._meta&&result._meta.accion_depof||result.structuredContent&&result.structuredContent.accion_depof||result.accion_depof);if(!data||typeof data.html!=='string'||!data.html.trim()){log('La respuesta de Depof MCP llegó, pero no contiene el HTML en el formato esperado.','bad');setState('error: no llegó el HTML');return}
     document.getElementById('dtw-name').textContent=data.space_name||'espacio';
     if(data.event){
       var event=data.event,kind=event.tipo||'evento',label=event.nombre||kind,message=event.mensaje||'';
@@ -107,7 +123,7 @@ screenshot:async function(){var clone=document.body.cloneNode(true);clone.queryS
       else if(kind==='interfaz_verificada')setState('verificación comunicada');
     }
     if(data.html!==mountedHtml){
-      if(frame)frame.remove();frame=document.createElement('iframe');frame.id='dtw-frame';frame.setAttribute('sandbox','allow-scripts');frameReadyResolve=null;frameReadyComplete=false;frameLoadComplete=false;runtimeErrors=[];frame.srcdoc=bridgeHtml(data.html);mountedHtml=data.html;executed=0;lastContext='';setState('cargando vista aislada');await new Promise(function(resolve,reject){var settled=false;var timeout=setTimeout(function(){if(settled)return;settled=true;frameReadyResolve=null;reject(Error('La vista aislada no confirmó que su script de inicio se ejecutara en 900000 ms'))},900000);frameReadyResolve=function(){if(settled)return;settled=true;clearTimeout(timeout);resolve()};frame.addEventListener('load',function(){frameLoadComplete=true;if(settled)return;if(frameReadyComplete&&frameReadyResolve){frameReadyResolve();frameReadyResolve=null}else setState('HTML cargado; esperando inicialización JavaScript')},{once:true});wrap.replaceChildren(frame)});log('Vista aislada inicializada.','ok');
+      if(frame)frame.remove();frame=document.createElement('iframe');frame.id='dtw-frame';frame.setAttribute('sandbox','allow-scripts');frameReadyResolve=null;frameReadyComplete=false;frameLoadComplete=false;runtimeErrors=[];mountedHtml=data.html;executed=0;lastContext='';setState('montando vista previa');await new Promise(function(resolve,reject){var settled=false;var timeout=setTimeout(function(){if(settled)return;settled=true;frameReadyResolve=null;setState('error: la vista previa no inició');reject(Error('La vista aislada no confirmó su inicio dentro del tiempo límite'))},15000);frameReadyResolve=function(){if(settled)return;settled=true;clearTimeout(timeout);resolve()};frame.addEventListener('load',function(){frameLoadComplete=true;if(settled)return;if(frameReadyComplete&&frameReadyResolve){frameReadyResolve();frameReadyResolve=null}else setState('HTML cargado; esperando inicialización JavaScript')},{once:true});wrap.replaceChildren(frame);frame.srcdoc=bridgeHtml(data.html)});log('Vista aislada inicializada.','ok');
     }
     var scripts=data.scripts||[],eventSent=false;
     for(var i=executed;i<scripts.length;i++){try{var result=await runInFrame(scripts[i]);var payload={accion:data.accion||null,evento:eventSent?null:(data.event||null),pagina:result.summary||null,pruebas:result.results||[],error:result.ok?null:(result.error||'La prueba falló'),erroresJavaScript:result.runtimeErrors||[]};await pushContext(payload,result.screenshot||null);if(data.event)eventSent=true;if(result.ok)log('Prueba JavaScript '+(i+1)+' completada.','ok');else log(payload.error,'bad')}catch(err){var failure={accion:data.accion||null,evento:eventSent?null:(data.event||null),pagina:null,pruebas:[],error:String(err.message||err)};await pushContext(failure);if(data.event)eventSent=true;log(failure.error,'bad')}executed=i+1}
