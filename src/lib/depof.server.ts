@@ -141,8 +141,8 @@ export async function saveTerminalFile(spaceId: string, path: string, content: s
   return entry ? editFile(spaceId, path, content) : createFile(spaceId, path, content);
 }
 
-export async function loadSpaceSources(spaceId: string) {
-  await getSpace(spaceId);
+export async function loadSpaceSources(spaceId: string, verifySpace = true) {
+  if (verifySpace) await getSpace(spaceId);
   const files: { path: string; content: string }[] = [];
   for (let offset = 0; offset < 2000; offset += 200) {
     const { data, error } = await supabaseAnon().from('files').select('path,content').eq('space_id', spaceId).eq('is_folder', false).order('path').range(offset, offset + 199);
