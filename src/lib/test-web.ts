@@ -143,8 +143,9 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     ?? reactEntries[0];
   if (reactEntry) {
     const [entryPath] = reactEntry;
-    const reactVersion = String(dependencies.react ?? '18.3.1').replace(/^[^0-9]*/, '') || '18.3.1';
-    const reactDomVersion = String(dependencies['react-dom'] ?? reactVersion).replace(/^[^0-9]*/, '') || reactVersion;
+    const versionOf = (value: unknown, fallback: string) => String(value ?? '').match(/\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?/)?.[0] ?? fallback;
+    const reactVersion = versionOf(dependencies.react, '18.3.1');
+    const reactDomVersion = versionOf(dependencies['react-dom'], reactVersion);
     const imports: Record<string, string> = {
       react: 'https://esm.sh/react@' + reactVersion + '?dev',
       'react/': 'https://esm.sh/react@' + reactVersion + '/',
@@ -156,7 +157,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     };
     for (const [name, rawVersion] of Object.entries(dependencies)) {
       if (name === 'react' || name === 'react-dom' || !/^(?:@?[a-z0-9][a-z0-9._-]*)(?:\/[a-z0-9._-]+)?$/i.test(name)) continue;
-      const version = String(rawVersion).replace(/^[^0-9]*/, '') || 'latest';
+      const version = versionOf(rawVersion, 'latest');
       const encodedName = name;
       imports[name] = 'https://esm.sh/' + encodedName + '@' + version + '?external=react,react-dom&dev';
       imports[name + '/'] = 'https://esm.sh/' + encodedName + '@' + version + '/';
