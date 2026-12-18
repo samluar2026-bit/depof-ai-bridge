@@ -1,96 +1,72 @@
-// Helpers for the test_web MCP tool: structured browser actions, stateless sessions,
-// building one runnable HTML page from a space and a static page summary.
+import { parse } from '@babel/parser';
 
-export type TestWebAction =
-  | { type: 'click'; selector?: string; text?: string; x?: number; y?: number }
-  | { type: 'fill'; selector: string; text: string }
-  | { type: 'type'; selector: string; text: string }
-  | { type: 'press'; selector?: string; key: string }
-  | { type: 'select'; selector: string; value: string }
-  | { type: 'wait'; ms: number }
-  | { type: 'scroll'; selector?: string; x?: number; y?: number }
-  | { type: 'inspect'; selector?: string }
-  | { type: 'screenshot' };
-
+// JavaScript reducido a una API de pruebas. No se permite acceso al DOM,
+// red, almacenamiento, navegación, funciones arbitrarias ni bucles.
 export const OK = 'ok server' as const;
 export const FAIL = 'fallo no server' as const;
+export const MAX_SCRIPTS = 30;
+export const MAX_CODE_LENGTH = 6000;
+const PAGE_METHODS = new Set(['inspect','text','exists','count','click','fill','select','scroll','wait','assertText']);
 
-export const MAX_ACTIONS = 80;
-
-export function validateTestWebAction(value: unknown): TestWebAction | null {
-  if (!value || typeof value !== 'object') return null;
-  const a = value as Record<string, unknown>;
-  const str = (v: unknown, max = 500) => typeof v === 'string' && v.length > 0 && v.length <= max;
-  const selector = (v: unknown) => str(v, 500);
-  const coord = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 10000;
-  switch (a.type) {
-    case 'click':
-      if (a.selector !== undefined && !selector(a.selector)) return null;
-      if (a.text !== undefined && !str(a.text, 200)) return null;
-      if (a.x !== undefined && !coord(a.x)) return null;
-      if (a.y !== undefined && !coord(a.y)) return null;
-      if (!a.selector && !a.text && (a.x === undefined || a.y === undefined)) return null;
-      return { type: 'click', ...(a.selector ? { selector: a.selector as string } : {}), ...(a.text ? { text: a.text as string } : {}), ...(a.x !== undefined ? { x: a.x as number } : {}), ...(a.y !== undefined ? { y: a.y as number } : {}) };
-    case 'fill':
-    case 'type':
-      if (!selector(a.selector) || !str(a.text, 2000)) return null;
-      return { type: a.type, selector: a.selector as string, text: a.text as string };
-    case 'press':
-      if (a.selector !== undefined && !selector(a.selector)) return null;
-      if (!str(a.key, 40)) return null;
-      return { type: 'press', ...(a.selector ? { selector: a.selector as string } : {}), key: a.key as string };
-    case 'select':
-      if (!selector(a.selector) || typeof a.value !== 'string' || a.value.length > 500) return null;
-      return { type: 'select', selector: a.selector as string, value: a.value };
-    case 'wait':
-      if (typeof a.ms !== 'number' || !Number.isInteger(a.ms) || a.ms < 0 || a.ms > 60000) return null;
-      return { type: 'wait', ms: a.ms };
-    case 'scroll':
-      if (a.selector !== undefined && !selector(a.selector)) return null;
-      if (a.x !== undefined && !coord(a.x)) return null;
-      if (a.y !== undefined && !coord(a.y)) return null;
-      return { type: 'scroll', ...(a.selector ? { selector: a.selector as string } : {}), ...(a.x !== undefined ? { x: a.x as number } : {}), ...(a.y !== undefined ? { y: a.y as number } : {}) };
-    case 'inspect':
-      if (a.selector !== undefined && !selector(a.selector)) return null;
-      return { type: 'inspect', ...(a.selector ? { selector: a.selector as string } : {}) };
-    case 'screenshot':
-      return { type: 'screenshot' };
-    default:
-      return null;
-  }
+export function validateTestWebCode(code: unknown): string | null {
+  if (typeof code !== 'string' || !code.trim() || code.length > MAX_CODE_LENGTH) return null;
+  try {
+    const ast = parse(code, { sourceType: 'script', allowAwaitOutsideFunction: true });
+    let nodes = 0;
+    const visit = (node: any): boolean => {
+      if (!node || typeof node !== 'object') return true;
+      if (Array.isArray(node)) return node.every(visit);
+      if (typeof node.type !== 'string') return true;
+      nodes++;
+      if (nodes > 300) return false;
+      const allowed = new Set([
+        'Program','ExpressionStatement','VariableDeclaration','VariableDeclarator',
+        'Identifier','StringLiteral','NumericLiteral','BooleanLiteral','NullLiteral',
+        'AwaitExpression','CallExpression','MemberExpression','ArrayExpression',
+        'ObjectExpression','ObjectProperty','UnaryExpression','BinaryExpression',
+        'LogicalExpression','IfStatement','BlockStatement','ConditionalExpression'
+      ]);
+      if (!allowed.has(node.type)) return false;
+      if (node.type === 'Identifier') return node.name === 'page' || node.name === 'undefined' || /^[A-Za-z_$][\w$]*$/.test(node.name);
+      if (node.type === 'VariableDeclaration' && !['const','let'].includes(node.kind)) return false;
+      if (node.type === 'MemberExpression') {
+        return node.computed === false && node.object?.type === 'Identifier' &&
+          node.object.name === 'page' && node.property?.type === 'Identifier' &&
+          PAGE_METHODS.has(node.property.name);
+      }
+      if (node.type === 'CallExpression') {
+        return node.callee?.type === 'MemberExpression' &&
+          node.callee.object?.type === 'Identifier' && node.callee.object.name === 'page' &&
+          PAGE_METHODS.has(node.callee.property?.name) &&
+          (node.arguments || []).every((arg: any) => arg.type !== 'SpreadElement' && visit(arg));
+      }
+      if (node.type === 'ObjectProperty' && node.computed) return false;
+      for (const [key,value] of Object.entries(node)) {
+        if (key === 'loc' || key === 'start' || key === 'end' || key === 'extra' || key === 'comments' || key === 'tokens') continue;
+        if (Array.isArray(value)) { if (!value.every(visit)) return false; }
+        else if (value && typeof value === 'object' && typeof (value as any).type === 'string' && !visit(value)) return false;
+      }
+      return true;
+    };
+    return visit(ast.program) ? code.trim() : null;
+  } catch { return null; }
 }
 
-export interface TestWebSession { v: 2; space_id: string; actions: TestWebAction[] }
-
-function toBase64Url(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function fromBase64Url(token: string): string {
-  const bin = atob(token.replace(/-/g, '+').replace(/_/g, '/'));
-  return new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0)));
-}
-
+export interface TestWebSession { v: 3; space_id: string; scripts: string[] }
 export function encodeSession(session: TestWebSession): string {
-  return toBase64Url(JSON.stringify(session));
+  const bytes = new TextEncoder().encode(JSON.stringify(session));
+  let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
-
-/** Decodes a session token. A token only carries action history, never permissions. */
 export function decodeSession(token: string): TestWebSession | null {
   try {
-    const data: unknown = JSON.parse(fromBase64Url(token));
-    if (!data || typeof data !== 'object') return null;
-    const d = data as { v?: unknown; space_id?: unknown; actions?: unknown };
-    if (d.v !== 2 || typeof d.space_id !== 'string' || !Array.isArray(d.actions) || d.actions.length > MAX_ACTIONS) return null;
-    const actions = d.actions.map(validateTestWebAction);
-    if (actions.some(action => !action)) return null;
-    return { v: 2, space_id: d.space_id, actions: actions as TestWebAction[] };
-  } catch {
-    return null;
-  }
+    const bin = atob(token.replace(/-/g,'+').replace(/_/g,'/'));
+    const data: any = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))));
+    if (!data || data.v !== 3 || typeof data.space_id !== 'string' || !Array.isArray(data.scripts) || data.scripts.length > MAX_SCRIPTS) return null;
+    const scripts = data.scripts.map(validateTestWebCode);
+    if (scripts.some((script: string | null) => !script)) return null;
+    return { v: 3, space_id: data.space_id, scripts: scripts as string[] };
+  } catch { return null; }
 }
 
 function normalizePath(path: string): string {
