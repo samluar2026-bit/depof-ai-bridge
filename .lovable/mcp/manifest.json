@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.13.0",
+      "version": "1.14.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -868,7 +868,7 @@
       {
         "name": "accion_depof",
         "title": "Acciones Depof en vista previa",
-        "description": "Carga una vista previa compartida del espacio y permite que Claude pulse botones seguros, comunique la respuesta elegida y muestre la verificación. Para React compila JSX/TSX, módulos locales y dependencias npm declaradas en package.json. La compilación carga esbuild desde el servidor y paquetes declarados desde esm.sh. Las acciones de Claude se limitan a page.*; no pueden invocar directamente red, almacenamiento, cookies ni credenciales.",
+        "description": "Carga una vista previa compartida del espacio y permite que Claude pulse botones seguros, comunique la respuesta elegida y muestre la verificación. Cada evento se envía al registro visible y al contexto inmediato del modelo, incluso cuando no hay una acción de botón nueva. Para React compila JSX/TSX, módulos locales y dependencias npm declaradas en package.json. La compilación carga esbuild desde el servidor y paquetes declarados desde esm.sh. Las acciones de Claude se limitan a page.*; no pueden invocar directamente red, almacenamiento, cookies ni credenciales.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
