@@ -6,7 +6,7 @@ export const OK = 'ok server' as const;
 export const FAIL = 'fallo no server' as const;
 export const MAX_SCRIPTS = 30;
 export const MAX_CODE_LENGTH = 6000;
-const PAGE_METHODS = new Set(['inspect','text','exists','count','click','fill','select','scroll','wait','assertText']);
+const PAGE_METHODS = new Set(['inspect','text','exists','count','click','fill','select','scroll','wait','assertText','waitForText','screenshot']);
 
 export function validateTestWebCode(code: unknown): string | null {
   if (typeof code !== 'string' || !code.trim() || code.length > MAX_CODE_LENGTH) return null;
