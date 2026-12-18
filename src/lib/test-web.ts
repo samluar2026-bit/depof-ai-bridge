@@ -128,19 +128,20 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     return `<script${typeAttr} data-depof-file="${path}">\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`;
   });
   // React JSX/TSX: bundlea el grafo local con esbuild-wasm y resuelve paquetes npm mediante import map.
-  const reactEntries = [...byPath.entries()].filter(([path]) => /\.(jsx|tsx|js|ts)$/i.test(path));
+  let dependencies: Record<string, string> = {};
+  try {
+    const pkg = JSON.parse(byPath.get('package.json') ?? '{}');
+    dependencies = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  } catch {
+    dependencies = {};
+  }
+  const hasReactDependency = Object.prototype.hasOwnProperty.call(dependencies, 'react');
+  const reactEntries = [...byPath.entries()].filter(([path]) => /\.(jsx|tsx)$/i.test(path) || (hasReactDependency && /\.(js|ts)$/i.test(path)));
   const reactEntry = reactEntries.find(([path]) => /(^|\/)(main|index)\.(jsx|tsx|js|ts)$/i.test(path))
     ?? reactEntries.find(([path]) => /(^|\/)App\.(jsx|tsx|js|ts)$/i.test(path))
     ?? reactEntries[0];
   if (reactEntry) {
     const [entryPath] = reactEntry;
-    let dependencies: Record<string, string> = {};
-    try {
-      const pkg = JSON.parse(byPath.get('package.json') ?? '{}');
-      dependencies = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
-    } catch {
-      dependencies = {};
-    }
     const imports: Record<string, string> = {
       react: 'https://esm.sh/react@18.3.1?dev',
       'react/': 'https://esm.sh/react@18.3.1/',
@@ -169,7 +170,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
       'const files=' + JSON.stringify(virtualFiles) + ';' +
       'function norm(p){const a=[];for(const part of p.split("/")){if(!part||part===".")continue;if(part==="..")a.pop();else a.push(part)}return a.join("/")}' +
       'function findFile(p){const candidates=[p,p+".tsx",p+".ts",p+".jsx",p+".js",p+".json",p+".css",p+"/index.tsx",p+"/index.ts",p+"/index.jsx",p+"/index.js"];for(const c of candidates)if(Object.prototype.hasOwnProperty.call(files,c))return c;return null}' +
-      'const plugin={name:"depof-space-files",setup(build){build.onResolve({filter:/.*/},args=>{const spec=args.path;if(spec.startsWith("./")||spec.startsWith("../")||spec.startsWith("@/")){const base=spec.startsWith("@/")?"src/"+spec.slice(2):norm((args.resolveDir?args.resolveDir+"/":"")+spec);const found=findFile(base);if(!found)throw new Error("No se encontró el módulo local: "+spec+" (desde "+args.importer+")");return {path:found,namespace:"depof-space"}}return {path:spec,external:true}});build.onLoad({filter:/.*/,namespace:"depof-space"},args=>{const path=args.path,content=files[path];if(typeof content!=="string")throw new Error("Archivo local no disponible: "+path);const ext=path.split(".").pop().toLowerCase();if(ext==="css"){return {contents:"const s=document.createElement(\\\"style\\\");s.dataset.depofFile="+JSON.stringify(path)+";s.textContent="+JSON.stringify(content)+";document.head.appendChild(s);export default s;",loader:"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}}const loaders={tsx:"tsx",ts:"ts",jsx:"jsx",js:"jsx",json:"json",svg:"text",txt:"text"};return {contents:content,loader:loaders[ext]||"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}})}};' +
+      'const plugin={name:"depof-space-files",setup(build){build.onResolve({filter:/.*/},args=>{const spec=args.path;if(args.kind==="entry-point"){const entry=findFile(spec);if(entry)return {path:entry,namespace:"depof-space"}}if(spec.startsWith("./")||spec.startsWith("../")||spec.startsWith("@/")){const base=spec.startsWith("@/")?"src/"+spec.slice(2):norm((args.resolveDir?args.resolveDir+"/":"")+spec);const found=findFile(base);if(!found)throw new Error("No se encontró el módulo local: "+spec+" (desde "+args.importer+")");return {path:found,namespace:"depof-space"}}return {path:spec,external:true}});build.onLoad({filter:/.*/,namespace:"depof-space"},args=>{const path=args.path,content=files[path];if(typeof content!=="string")throw new Error("Archivo local no disponible: "+path);const ext=path.split(".").pop().toLowerCase();if(ext==="css"){return {contents:"const s=document.createElement(\\\"style\\\");s.dataset.depofFile="+JSON.stringify(path)+";s.textContent="+JSON.stringify(content)+";document.head.appendChild(s);export default s;",loader:"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}}const loaders={tsx:"tsx",ts:"ts",jsx:"jsx",js:"jsx",json:"json",svg:"text",txt:"text"};return {contents:content,loader:loaders[ext]||"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}})}};' +
       'const result=await esbuild.build({entryPoints:[' + JSON.stringify(entryPath) + '],bundle:true,write:false,format:"esm",platform:"browser",target:"es2020",packages:"external",jsx:"automatic",sourcemap:"inline",plugins:[plugin],logLevel:"silent"});' +
       'const js=result.outputFiles.find(file=>file.path.endsWith(".js"));if(!js)throw new Error("esbuild no generó el módulo JavaScript.");' +
       'const url=URL.createObjectURL(new Blob([js.text],{type:"text/javascript"}));try{const app=await import(url);const React=await import("react");const ReactDOM=await import("react-dom/client");const Component=app.default||app.App||app.Home;if(Component&&!output.childNodes.length)ReactDOM.createRoot(output).render(React.createElement(Component));}finally{URL.revokeObjectURL(url)}' +
