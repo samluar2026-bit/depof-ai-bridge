@@ -158,7 +158,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
 const decode = (s: string) => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 const stripTags = (s: string) => decode(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
-export interface PageSummary { titulo: string; texto: string; botones: string[]; enlaces: string[]; campos: string[] }
+export interface PageSummary { titulo: string; texto: string; botones: string[]; enlaces: string[]; destinos: string[]; campos: string[]; encabezados: string[]; imagenes: string[]; recursosExternos: string[] }
 
 /** Static summary of the page (what the AI can read before the live view runs scripts). */
 export function summarizePage(html: string): PageSummary {
@@ -178,7 +178,11 @@ export function summarizePage(html: string): PageSummary {
     campos.push(`${type}: ${decode(label)}`.slice(0, 80));
   }
   const bodyHtml = /<body[^>]*>([\s\S]*)<\/body>/i.exec(body)?.[1] ?? body;
-  return { titulo, texto: stripTags(bodyHtml).slice(0, 4000), botones: [...botones].slice(0, 60), enlaces: [...enlaces].slice(0, 60), campos: campos.slice(0, 40) };
+  const destinos = [...body.matchAll(/<a\\b[^>]*>/gi)].map(m => attrValue(m[0], 'href')).filter((v): v is string => !!v).slice(0, 60);
+  const encabezados = [...body.matchAll(/<h[1-6]\\b[^>]*>([\\s\\S]*?)<\\/h[1-6]>/gi)].map(m => stripTags(m[1] ?? '').slice(0, 180)).filter(Boolean).slice(0, 40);
+  const imagenes = [...body.matchAll(/<img\\b[^>]*>/gi)].map(m => decode(attrValue(m[0], 'alt') ?? '')).filter(Boolean).slice(0, 40);
+  const recursosExternos = [...body.matchAll(/<(?:script|img|iframe|source)\\b[^>]*>|<link\\b[^>]*>/gi)].map(m => attrValue(m[0], 'src') ?? attrValue(m[0], 'href')).filter((v): v is string => !!v && /^(?:https?:)?\\/\\//i.test(v)).slice(0, 60);
+  return { titulo, texto: stripTags(bodyHtml).slice(0, 4000), botones: [...botones].slice(0, 60), enlaces: [...enlaces].slice(0, 60), destinos, campos: campos.slice(0, 40), encabezados, imagenes, recursosExternos };
 }
 
 /** A toque target is accepted when it matches a static button/link or appears in the page code (buttons made by JS). */
