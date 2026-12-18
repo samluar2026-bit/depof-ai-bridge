@@ -135,10 +135,10 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
   if (reactEntry) {
     const [entryPath, source] = reactEntry;
     const reactCode = source
-      .replace(/^\s*import\s+React(?:\s*,\s*\{[^}]*\})?\s+from\s+['"]react['"];?\s*$/gm, '')
-      .replace(/^\s*import\s+\{[^}]*\}\s+from\s+['"]react['"];?\s*$/gm, '')
-      .replace(/^\s*export\s+default\s+function\s+/gm, 'function ')
-      .replace(/^\s*export\s+default\s+(?:App|[A-Za-z_$][\w$]*);?\s*$/gm, '');
+      .replace(/^\\s*import\\s+(?:React\\s*,\\s*)?\\{([^}]*)\\}\\s+from\\s+['"]react['"];?\\s*$/gm, (_match, names: string) => 'const { ' + names + ' } = React;')
+      .replace(/^\\s*import\\s+React\\s+from\\s+['"]react['"];?\\s*$/gm, '')
+      .replace(/^\\s*export\\s+default\\s+function\\s+/gm, 'function ')
+      .replace(/^\\s*export\\s+default\\s+(?:App|[A-Za-z_$][\\w$]*);?\\s*$/gm, '');
     const runtime = '<div id="depof-react-root"></div>' +
       '<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>' +
       '<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>' +
