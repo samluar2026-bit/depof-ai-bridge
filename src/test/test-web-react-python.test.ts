@@ -8,8 +8,10 @@ describe('test_web React and Python preview', () => {
       { path: 'app.jsx', content: "import React, { useState } from 'react'; export default function App(){ const [n] = useState(1); return <h1>{n}</h1>; }" },
     ]);
 
-    expect(page?.html).toContain('react@18/umd/react.production.min.js');
-    expect(page?.html).toContain('@babel/standalone/babel.min.js');
+    expect(page?.html).toContain('/api/test-web/dependency/react');
+    expect(page?.html).toContain('/api/test-web/dependency/react-dom');
+    expect(page?.html).toContain('/api/test-web/dependency/babel');
+    expect(page?.html).not.toContain('unpkg.com/react@18');
     expect(page?.html).toContain('depof-react-root');
     expect(page?.html).not.toContain('data-depof-file="app.jsx"');
     expect(page?.inlined).toContain('app.jsx');
