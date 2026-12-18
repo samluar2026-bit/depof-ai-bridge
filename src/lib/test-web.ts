@@ -142,9 +142,9 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     const runtime = '<div id="depof-react-root"></div>' +
       '<script>(function(){function load(urls){return new Promise(function(resolve,reject){var i=0,failures=[];function next(){if(i>=urls.length){reject(new Error("No se pudo cargar la dependencia. "+failures.join(" | ")));return;}var url=urls[i++];fetch(url,{mode:"cors",credentials:"omit",cache:"force-cache"}).then(function(response){if(!response.ok)throw Error("HTTP "+response.status);return response.text();}).then(function(code){var blob=URL.createObjectURL(new Blob([code],{type:"text/javascript"}));var script=document.createElement("script");script.src=blob;script.onload=function(){URL.revokeObjectURL(blob);resolve();};script.onerror=function(){URL.revokeObjectURL(blob);failures.push(url+": error al ejecutar el archivo");next();};document.head.appendChild(script);}).catch(function(error){failures.push(url+": "+String(error&&error.message||error));next();});}next();});}' +
       '(async function(){try{' +
-      'await load(["https://unpkg.com/react@18/umd/react.production.min.js","https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js","https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"]);' +
-      'await load(["https://unpkg.com/react-dom@18/umd/react-dom.production.min.js","https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js","https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"]);' +
-      'await load(["https://unpkg.com/@babel/standalone/babel.min.js","https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js","https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"]);' +
+      'await load(["https://depofmcp.lovable.app/api/test-web/dependency/react"]);' +
+      'await load(["https://depofmcp.lovable.app/api/test-web/dependency/react-dom"]);' +
+      'await load(["https://depofmcp.lovable.app/api/test-web/dependency/babel"]);' +
       'const source=' + JSON.stringify("PLACEHOLDER") + ';' +
       'const compiled=Babel.transform(source,{presets:["react"]}).code;' +
       'new Function("React","ReactDOM",compiled+";const C=typeof App!==\\"undefined\\"?App:(typeof Home!==\\"undefined\\"?Home:null);if(!C)throw new Error(\\"No se encontró App o Home\\");ReactDOM.createRoot(document.getElementById(\\"depof-react-root\\")).render(React.createElement(C));")(React,ReactDOM);' +
