@@ -73,5 +73,5 @@ export const testWebApp = defineApp({
   description: 'Inspección y pruebas de interfaz con JavaScript limitado, iframe aislado y resultados textuales sin capturas.',
   html,
   prefersBorder: true,
-  csp: { resourceDomains: ['https://cdn.jsdelivr.net','https://unpkg.com','https://cdnjs.cloudflare.com','https://esm.sh','https://cdn.tailwindcss.com','https://fonts.googleapis.com','https://fonts.gstatic.com','https://images.unsplash.com'] },
+  csp: { resourceDomains: ['https://depofmcp.lovable.app','https://cdn.jsdelivr.net','https://unpkg.com','https://cdnjs.cloudflare.com','https://esm.sh','https://cdn.tailwindcss.com','https://fonts.googleapis.com','https://fonts.gstatic.com','https://images.unsplash.com'] },
 });
