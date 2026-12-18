@@ -99,9 +99,9 @@ export interface BuiltPage { entry: string; html: string; inlined: string[]; not
 /** Builds one self-contained HTML document from the space files (HTML, CSS and JS). */
 export function buildTestPage(files: { path: string; content: string }[]): BuiltPage | null {
   const byPath = new Map(files.map(f => [normalizePath(f.path), f.content]));
-  const htmlFiles = [...byPath.keys()].filter(p => /\\.html?$/i.test(p));
-  const hasRunnableSource = [...byPath.keys()].some(path => /\\.(jsx|tsx|py)$/i.test(path));
-  const entry = (byPath.has('index.html') ? 'index.html' : htmlFiles.find(p => /(^|\\/)index\\.html?$/i.test(p)) ?? htmlFiles[0])
+  const htmlFiles = [...byPath.keys()].filter(p => /\.html?$/i.test(p));
+  const hasRunnableSource = [...byPath.keys()].some(path => /\.(jsx|tsx|py)$/i.test(path));
+  const entry = (byPath.has('index.html') ? 'index.html' : htmlFiles.find(p => /(^|\/)index\.html?$/i.test(p)) ?? htmlFiles[0])
     ?? (hasRunnableSource ? '__depof_test_web_auto__.html' : undefined);
   if (!entry) return null;
   const inlined: string[] = [];
@@ -135,10 +135,10 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
   if (reactEntry) {
     const [entryPath, source] = reactEntry;
     const reactCode = source
-      .replace(/^\\s*import\\s+(?:React\\s*,\\s*)?\\{([^}]*)\\}\\s+from\\s+['"]react['"];?\\s*$/gm, (_match, names: string) => 'const { ' + names + ' } = React;')
-      .replace(/^\\s*import\\s+React\\s+from\\s+['"]react['"];?\\s*$/gm, '')
-      .replace(/^\\s*export\\s+default\\s+function\\s+/gm, 'function ')
-      .replace(/^\\s*export\\s+default\\s+(?:App|[A-Za-z_$][\\w$]*);?\\s*$/gm, '');
+      .replace(/^\s*import\s+(?:React\s*,\s*)?\{([^}]*)\}\s+from\s+['"]react['"];?\s*$/gm, (_match, names: string) => 'const { ' + names + ' } = React;')
+      .replace(/^\s*import\s+React\s+from\s+['"]react['"];?\s*$/gm, '')
+      .replace(/^\s*export\s+default\s+function\s+/gm, 'function ')
+      .replace(/^\s*export\s+default\s+(?:App|[A-Za-z_$][\w$]*);?\s*$/gm, '');
     const runtime = '<div id="depof-react-root"></div>' +
       '<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>' +
       '<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>' +
