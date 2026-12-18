@@ -165,8 +165,10 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     inlined.push(pythonPath);
   }
 
-  const note = reactEntries.length || pythonEntry
-    ? 'test_web ejecuta React JSX/TSX sencillo y Python mediante Pyodide dentro del iframe aislado. Los imports de módulos propios y las dependencias npm no se instalan automáticamente.'
+  const hasOtherFrameworks = [...byPath.keys()].some(path => /\\.(vue|svelte)$/i.test(path));
+  const note = reactEntries.length || pythonEntry || hasOtherFrameworks
+    ? 'test_web ejecuta React JSX/TSX sencillo y Python mediante Pyodide dentro del iframe aislado. Los imports de módulos propios y las dependencias npm no se instalan automáticamente.' +
+      (hasOtherFrameworks ? ' Los archivos Vue/Svelte siguen sin ejecutarse en esta vista.' : '')
     : null;
   if (!/<html[\s>]/i.test(html)) html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`;
   return { entry, html, inlined, note };
