@@ -140,11 +140,11 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
       .replace(/^\s*export\s+default\s+function\s+/gm, 'function ')
       .replace(/^\s*export\s+default\s+(?:App|[A-Za-z_$][\w$]*);?\s*$/gm, '');
     const runtime = '<div id="depof-react-root"></div>' +
-      '<script>(function(){function load(urls){return new Promise(function(resolve,reject){var i=0;function next(){if(i>=urls.length){reject(new Error("No se pudo cargar una dependencia: "+urls[0]));return;}var script=document.createElement("script");script.src=urls[i++];script.onload=resolve;script.onerror=function(){script.remove();next();};document.head.appendChild(script);}next();});}' +
+      '<script>(function(){function load(urls){return new Promise(function(resolve,reject){var i=0;function next(){if(i>=urls.length){reject(new Error("No se pudo cargar la dependencia desde ninguno de estos CDN: "+urls.join(" | ")));return;}var script=document.createElement("script");script.src=urls[i++];script.onload=resolve;script.onerror=function(){script.remove();next();};document.head.appendChild(script);}next();});}' +
       '(async function(){try{' +
-      'await load(["https://unpkg.com/react@18/umd/react.production.min.js","https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"]);' +
-      'await load(["https://unpkg.com/react-dom@18/umd/react-dom.production.min.js","https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"]);' +
-      'await load(["https://unpkg.com/@babel/standalone/babel.min.js","https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"]);' +
+      'await load(["https://unpkg.com/react@18/umd/react.production.min.js","https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js","https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"]);' +
+      'await load(["https://unpkg.com/react-dom@18/umd/react-dom.production.min.js","https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js","https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"]);' +
+      'await load(["https://unpkg.com/@babel/standalone/babel.min.js","https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js","https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"]);' +
       'const source=' + JSON.stringify("PLACEHOLDER") + ';' +
       'const compiled=Babel.transform(source,{presets:["react"]}).code;' +
       'new Function("React","ReactDOM",compiled+";const C=typeof App!==\\"undefined\\"?App:(typeof Home!==\\"undefined\\"?Home:null);if(!C)throw new Error(\\"No se encontró App o Home\\");ReactDOM.createRoot(document.getElementById(\\"depof-react-root\\")).render(React.createElement(C));")(React,ReactDOM);' +
