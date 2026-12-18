@@ -24,6 +24,23 @@ const html = String.raw`<!doctype html>
 <div id="dtw-wrap"><div id="dtw-loading">Conectando con la vista previa compartida…</div></div><div id="dtw-summary">La información de la página aparecerá aquí.</div><div id="dtw-log"><div class="info">Esperando la página del espacio…</div></div>
 <script>
 (function(){
+  var id='depof-mcp-init';
+  window.__depofMcpHandshake=new Promise(function(resolve,reject){
+    function onMessage(event){
+      if(event.source!==parent||!event.data||event.data.jsonrpc!=='2.0'||event.data.id!==id)return;
+      window.removeEventListener('message',onMessage);
+      if(event.data.error){reject(new Error(event.data.error.message||'ui/initialize rechazado'));return}
+      if(!event.data.result||typeof event.data.result!=='object'){reject(new Error('ui/initialize no devolvió un resultado JSON-RPC válido'));return}
+      parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*');
+      resolve(event.data.result);
+    }
+    window.addEventListener('message',onMessage);
+    parent.postMessage({jsonrpc:'2.0',id:id,method:'ui/initialize',params:{protocolVersion:'2026-01-26',appInfo:{name:'accion-depof',version:'2.0.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}}},'*');
+  });
+})();
+</script>
+<script>
+(function(){
   var nextId=1,pending={},frame=null,mountedHtml='',executed=0,queue=[],busy=false,lastContext='',frameReadyResolve=null,frameReadyComplete=false,frameLoadComplete=false,runtimeErrors=[];
   var wrap=document.getElementById('dtw-wrap'),summary=document.getElementById('dtw-summary'),logBox=document.getElementById('dtw-log'),state=document.getElementById('dtw-state');
   function post(m){try{parent.postMessage(m,'*')}catch(e){}}
@@ -99,7 +116,7 @@ screenshot:async function(){var clone=document.body.cloneNode(true);clone.queryS
     setState('lista · captura + texto');
   }
   async function processQueue(){if(busy)return;busy=true;try{while(queue.length)await render(queue.shift())}finally{busy=false}}
-  setState('inicializando conexión MCP');request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'accion-depof',version:'2.0.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}},4500).then(function(result){if(!result||typeof result!=='object')throw new Error('ui/initialize no devolvió un resultado JSON-RPC válido');notify('ui/notifications/initialized',{});setState('conexión MCP inicializada');if(typeof result.protocolVersion!=='string'||!result.hostInfo||!result.hostCapabilities)log('El host respondió con campos MCP Apps incompletos; se notificó initialized para completar el handshake.','bad');notify('ui/notifications/size-changed',{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight})}).catch(function(err){setState('error al inicializar MCP');log('No se pudo completar ui/initialize: '+String(err&&err.message||err),'bad')});
+  setState('inicializando conexión MCP');window.__depofMcpHandshake.then(function(result){setState('conexión MCP inicializada');if(typeof result.protocolVersion!=='string'||!result.hostInfo||!result.hostCapabilities)log('El host respondió con campos MCP Apps incompletos; se notificó initialized.','bad');notify('ui/notifications/size-changed',{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight})}).catch(function(err){setState('error al inicializar MCP');log('No se pudo completar ui/initialize: '+String(err&&err.message||err),'bad')});
 })();
 </script></body></html>`;
 
