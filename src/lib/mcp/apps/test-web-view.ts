@@ -30,14 +30,14 @@ html,body{margin:0;padding:0;background:#0b1220;color:#e6edf3;font-family:ui-mon
     // Remove CSP meta tags from the user document: the opaque-origin sandbox
     // is the security boundary, while a second restrictive CSP breaks normal
     // index.html assets (scripts, stylesheets, fonts, images and API requests).
-    html=html.replace(/<meta\\b(?=[^>]*http-equiv\\s*=\\s*["']?content-security-policy)[^>]*>/gi,'');
+    html=html.replace(/<meta\b(?=[^>]*\bhttp-equiv\s*=\s*["']?content-security-policy\b)[^>]*>/gi,'');
     if(/<head[^>]*>/i.test(html)){
       html=html.replace(/<head([^>]*)>/i,'<head$1>'+bootstrap);
     }else if(/<html[^>]*>/i.test(html)){
       html=html.replace(/<html([^>]*)>/i,'<html$1><head>'+bootstrap+'</head>');
     }else{
-      var doctype=(/^\\s*<!doctype[^>]*>/i.exec(html)||[])[0]||'<!doctype html>';
-      var fragment=html.replace(/^\\s*<!doctype[^>]*>/i,'').replace(/^\\s*<body[^>]*>/i,'').replace(/<\\/body>\\s*$/i,'');
+      var doctype=(/^\s*<!doctype[^>]*>/i.exec(html)||[])[0]||'<!doctype html>';
+      var fragment=html.replace(/^\s*<!doctype[^>]*>/i,'').replace(/^\s*<body[^>]*>/i,'').replace(/<\/body>\s*$/i,'');
       html=doctype+'<html><head>'+bootstrap+'</head><body>'+fragment+'</body></html>';
     }
     return html;
