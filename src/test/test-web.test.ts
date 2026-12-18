@@ -1,30 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { buildTestPage, decodeSession, encodeSession, parseTestWebCommand, summarizePage, toqueTargetExists } from '@/lib/test-web';
+import { buildTestPage, decodeSession, encodeSession, summarizePage, toqueTargetExists, validateTestWebAction } from '@/lib/test-web';
 
 describe('test_web helpers', () => {
-  it('accepts only the fixed commands', () => {
-    expect(parseTestWebCommand('depof toque Comprar café')).toEqual({ cmd: 'toque', target: 'Comprar café' });
-    expect(parseTestWebCommand('  depof   slep 5 ')).toEqual({ cmd: 'slep', seconds: 5 });
-    expect(parseTestWebCommand('depof tiempo')).toEqual({ cmd: 'tiempo' });
-    expect(parseTestWebCommand('depof slep 0')).toBeNull();
-    expect(parseTestWebCommand('depof slep 61')).toBeNull();
-    expect(parseTestWebCommand('depof tiempo 3')).toBeNull();
-    expect(parseTestWebCommand('click Comprar')).toBeNull();
-    expect(parseTestWebCommand('depof toque')).toBeNull();
-    expect(parseTestWebCommand('depof barra')).toEqual({ cmd: 'barra' });
-    expect(parseTestWebCommand('depof barra espaciadora')).toEqual({ cmd: 'barra' });
-    expect(parseTestWebCommand('depof barra fuerte')).toBeNull();
-    expect(parseTestWebCommand('depof escribir "Tu nombre" Ana López')).toEqual({ cmd: 'escribir', field: 'Tu nombre', text: 'Ana López' });
-    expect(parseTestWebCommand('depof escribir nombre Ana')).toBeNull();
-    expect(parseTestWebCommand('depof escribir "nombre"')).toBeNull();
+  it('validates structured browser actions instead of fixed text commands', () => {
+    expect(validateTestWebAction({ type: 'click', selector: '#restart' })).toEqual({ type: 'click', selector: '#restart' });
+    expect(validateTestWebAction({ type: 'click', text: 'Reiniciar' })).toEqual({ type: 'click', text: 'Reiniciar' });
+    expect(validateTestWebAction({ type: 'click', x: 20, y: 40 })).toEqual({ type: 'click', x: 20, y: 40 });
+    expect(validateTestWebAction({ type: 'fill', selector: '#name', text: 'Ana' })).toEqual({ type: 'fill', selector: '#name', text: 'Ana' });
+    expect(validateTestWebAction({ type: 'type', selector: 'input', text: 'Hola' })).toEqual({ type: 'type', selector: 'input', text: 'Hola' });
+    expect(validateTestWebAction({ type: 'press', key: 'Enter' })).toEqual({ type: 'press', key: 'Enter' });
+    expect(validateTestWebAction({ type: 'select', selector: '#level', value: 'hard' })).toEqual({ type: 'select', selector: '#level', value: 'hard' });
+    expect(validateTestWebAction({ type: 'wait', ms: 1200 })).toEqual({ type: 'wait', ms: 1200 });
+    expect(validateTestWebAction({ type: 'scroll', y: 500 })).toEqual({ type: 'scroll', y: 500 });
+    expect(validateTestWebAction({ type: 'inspect', selector: '#board' })).toEqual({ type: 'inspect', selector: '#board' });
+    expect(validateTestWebAction({ type: 'screenshot' })).toEqual({ type: 'screenshot' });
+    expect(validateTestWebAction({ type: 'eval', code: 'alert(1)' })).toBeNull();
+    expect(validateTestWebAction({ type: 'wait', ms: 60001 })).toBeNull();
+    expect(validateTestWebAction({ type: 'fill', selector: '', text: 'x' })).toBeNull();
   });
-  it('round-trips sessions and rejects tampered ones', () => {
-    const token = encodeSession({ v: 1, space_id: 's', commands: [{ cmd: 'toque', target: 'Pedir ☕' }, { cmd: 'slep', seconds: 3 }] });
-    expect(decodeSession(token)?.commands).toHaveLength(2);
+
+  it('round-trips action sessions and rejects tampered or legacy sessions', () => {
+    const token = encodeSession({ v: 2, space_id: 's', actions: [{ type: 'click', selector: '#start' }, { type: 'wait', ms: 500 }] });
+    expect(decodeSession(token)?.actions).toHaveLength(2);
     expect(decodeSession('nope')).toBeNull();
-    const t2 = encodeSession({ v: 1, space_id: 's', commands: [{ cmd: 'escribir', field: 'email', text: 'a@b.c' }, { cmd: 'barra' }] });
-    expect(decodeSession(t2)?.commands).toEqual([{ cmd: 'escribir', field: 'email', text: 'a@b.c' }, { cmd: 'barra' }]);
+    const legacy = encodeSession({ v: 2, space_id: 's', actions: [{ type: 'screenshot' }] });
+    expect(decodeSession(legacy)?.actions).toEqual([{ type: 'screenshot' }]);
   });
+
   it('inlines space CSS and JS and summarizes the page', () => {
     const files = [
       { path: 'index.html', content: '<html><head><title>Café</title><link rel="stylesheet" href="style.css"></head><body><h1>Hola</h1><button>Pedir café</button><a href="https://example.com/menu">Menú</a><img src="https://example.com/cafe.png" alt="Taza de café"><script src="./app.js"></script></body></html>' },
