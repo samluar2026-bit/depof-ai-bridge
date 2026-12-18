@@ -10,10 +10,15 @@ import {
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
 const actionSchema = z.enum(['iniciar', 'accion_depof', 'escribir_texto_en_campos', 'accion_realizada', 'interfaz_verificada']);
 function reply(body: Record<string, unknown>, meta?: Record<string, unknown>) {
-  const result: { content: { type: 'text'; text: string }[]; _meta?: Record<string, unknown> } = {
+  const result: { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown> } = {
     content: [{ type: 'text', text: JSON.stringify(body) }],
   };
-  if (meta) result._meta = meta;
+  if (meta) {
+    // MCP Apps hosts consume structuredContent as the tool result payload.
+    // Keep _meta for clients that still expose extension metadata.
+    result.structuredContent = meta;
+    result._meta = meta;
+  }
   return result;
 }
 const fail = (motivo: string, extra: Record<string, unknown> = {}) => reply({ resultado: FAIL, motivo, ...extra });
