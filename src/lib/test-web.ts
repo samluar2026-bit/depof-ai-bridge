@@ -156,17 +156,3 @@ export function summarizePage(html: string): PageSummary {
   const recursosExternos = [...html.matchAll(/<(?:script|img|iframe|source)\b[^>]*>|<link\b[^>]*>/gi)].map(m => attrValue(m[0], 'src') ?? attrValue(m[0], 'href')).filter((v): v is string => !!v && /^(?:https?:)?\/\//i.test(v)).slice(0, 60);
   return { titulo, texto: stripTags(bodyHtml).slice(0, 4000), botones: [...botones].slice(0, 60), enlaces: [...enlaces].slice(0, 60), destinos, campos: campos.slice(0, 40), encabezados, imagenes, recursosExternos };
 }
-
-/** A toque target is accepted when it matches a static button/link or appears in the page code (buttons made by JS). */
-export function toqueTargetExists(target: string, summary: PageSummary, files: { path: string; content: string }[]): boolean {
-  const t = target.toLocaleLowerCase('es');
-  if ([...summary.botones, ...summary.enlaces].some(b => { const l = b.toLocaleLowerCase('es'); return l === t || l.includes(t) || t.includes(l); })) return true;
-  return files.some(f => /\.(html?|js|mjs|jsx|tsx|ts)$/i.test(f.path) && f.content.toLocaleLowerCase('es').includes(t));
-}
-
-/** An escribir field is accepted when it matches a static field (placeholder, name, id) or appears in the page code. */
-export function fieldExists(field: string, summary: PageSummary, files: { path: string; content: string }[]): boolean {
-  const t = field.toLocaleLowerCase('es');
-  if (summary.campos.some(c => c.toLocaleLowerCase('es').includes(t))) return true;
-  return files.some(f => /\.(html?|js|mjs|jsx|tsx|ts)$/i.test(f.path) && f.content.toLocaleLowerCase('es').includes(t));
-}
