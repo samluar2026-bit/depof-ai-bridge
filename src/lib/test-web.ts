@@ -12,7 +12,8 @@ export function validateTestWebCode(code: unknown): string | null {
   if (typeof code !== 'string' || !code.trim() || code.length > MAX_CODE_LENGTH) return null;
   try {
     const ast = parse(code, { sourceType: 'script', allowAwaitOutsideFunction: true });
-    let nodes = 0;\n    let calls = 0;
+    let nodes = 0;
+    let calls = 0;
     const visit = (node: any): boolean => {
       if (!node || typeof node !== 'object') return true;
       if (Array.isArray(node)) return node.every(visit);
@@ -35,6 +36,8 @@ export function validateTestWebCode(code: unknown): string | null {
           PAGE_METHODS.has(node.property.name);
       }
       if (node.type === 'CallExpression') {
+        calls++;
+        if (calls > 12) return false;
         return node.callee?.type === 'MemberExpression' &&
           node.callee.object?.type === 'Identifier' && node.callee.object.name === 'page' &&
           PAGE_METHODS.has(node.callee.property?.name) &&
