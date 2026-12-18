@@ -119,7 +119,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     const path = src ? resolveRef(entry, src) : null;
     const js = path ? byPath.get(path) : undefined;
     if (js === undefined || !path) return whole;
-    if (/\\.(jsx|tsx)$/i.test(path)) { inlined.push(path); return ''; }
+    if (/\.(jsx|tsx)$/i.test(path)) { inlined.push(path); return ''; }
     inlined.push(path);
     const type = attrValue(tag, 'type');
     const typeAttr = type ? ` type="${type}"` : '';
@@ -165,7 +165,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     inlined.push(pythonPath);
   }
 
-  const hasOtherFrameworks = [...byPath.keys()].some(path => /\\.(vue|svelte)$/i.test(path));
+  const hasOtherFrameworks = [...byPath.keys()].some(path => /\.(vue|svelte)$/i.test(path));
   const note = reactEntries.length || pythonEntry || hasOtherFrameworks
     ? 'test_web ejecuta React JSX/TSX sencillo y Python mediante Pyodide dentro del iframe aislado. Los imports de módulos propios y las dependencias npm no se instalan automáticamente.' +
       (hasOtherFrameworks ? ' Los archivos Vue/Svelte siguen sin ejecutarse en esta vista.' : '')
