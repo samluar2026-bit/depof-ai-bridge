@@ -27,7 +27,7 @@ describe('test_web helpers', () => {
   });
   it('inlines space CSS and JS and summarizes the page', () => {
     const files = [
-      { path: 'index.html', content: '<html><head><title>Café</title><link rel="stylesheet" href="style.css"></head><body><h1>Hola</h1><button>Pedir café</button><script src="./app.js"></script></body></html>' },
+      { path: 'index.html', content: '<html><head><title>Café</title><link rel="stylesheet" href="style.css"></head><body><h1>Hola</h1><button>Pedir café</button><a href="https://example.com/menu">Menú</a><img src="https://example.com/cafe.png" alt="Taza de café"><script src="./app.js"></script></body></html>' },
       { path: 'style.css', content: 'h1{color:red}' },
       { path: 'app.js', content: 'document.body.append(Object.assign(document.createElement("button"),{textContent:"Pagar"}))' },
     ];
@@ -36,6 +36,11 @@ describe('test_web helpers', () => {
     const summary = summarizePage(page?.html ?? '');
     expect(summary.titulo).toBe('Café');
     expect(summary.botones).toContain('Pedir café');
+    expect(summary.enlaces).toContain('Menú');
+    expect(summary.destinos).toContain('https://example.com/menu');
+    expect(summary.encabezados).toContain('Hola');
+    expect(summary.imagenes).toContain('Taza de café');
+    expect(summary.recursosExternos).toContain('https://example.com/cafe.png');
     expect(toqueTargetExists('pedir café', summary, files)).toBe(true);
     expect(toqueTargetExists('Pagar', summary, files)).toBe(true);
     expect(toqueTargetExists('Borrar todo', summary, files)).toBe(false);
