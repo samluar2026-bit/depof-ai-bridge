@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.12.0",
+      "version": "1.13.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -866,9 +866,9 @@
         "outputSchema": null
       },
       {
-        "name": "test_web",
-        "title": "Probar una web con JavaScript",
-        "description": "Inspecciona y prueba una web autorizada mediante JavaScript dinámico limitado a page.*. Usa page.inspect(selector), page.text(selector), page.exists(selector), page.count(selector), page.click(selector), page.fill(selector, texto), page.select(selector, valor), page.scroll(selector), page.wait(ms) y page.assertText(texto). No usa comandos fijos ni acciones estructuradas antiguas. No envía capturas ni imágenes al modelo. No permite editar archivos, acceder a red, almacenamiento, cookies, credenciales ni navegación. Solo permite pruebas temporales de interfaz; no pruebes acciones destructivas, compras, publicaciones, envíos ni cambios persistentes. Requiere autorización explícita y user_name del dueño o colaborador aprobado.",
+        "name": "accion_depof",
+        "title": "Acciones Depof en vista previa",
+        "description": "Carga una vista previa compartida del espacio y permite que Claude pulse botones seguros, comunique la respuesta elegida y muestre la verificación. Para React compila JSX/TSX, módulos locales y dependencias npm declaradas en package.json. Conserva la sesión devuelta entre llamadas. El iframe permanece aislado y bloquea acciones destructivas, envíos, compras, publicaciones, navegación, red, almacenamiento, cookies y credenciales.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,
@@ -879,18 +879,21 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
-            "action": {
+            "accion": {
               "type": "string",
               "enum": [
                 "iniciar",
-                "ejecutar"
+                "accion_depof",
+                "accion_realizada",
+                "interfaz_verificada"
               ],
-              "description": "iniciar carga la web autorizada; ejecutar corre JavaScript dinámico limitado a page.*."
+              "description": "Acción que se ejecutará en la sesión compartida."
             },
             "space_id": {
               "type": "string",
               "format": "uuid",
-              "description": "UUID del espacio Depof."
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "UUID del espacio Depof autorizado."
             },
             "user_name": {
               "type": "string",
@@ -900,22 +903,31 @@
             },
             "autorizado": {
               "type": "boolean",
-              "description": "Debe ser true para iniciar, solo tras autorización explícita del usuario."
-            },
-            "code": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 6000,
-              "description": "JavaScript usando exclusivamente page.*. Sin DOM directo, bucles, funciones, red ni APIs externas."
+              "description": "Debe ser true al iniciar, solo tras autorización explícita del usuario."
             },
             "sesion": {
               "type": "string",
               "maxLength": 20000,
-              "description": "Token de sesión devuelto por la llamada anterior."
+              "description": "Token devuelto por la llamada anterior; conserva el más reciente."
+            },
+            "nombre": {
+              "type": "string",
+              "maxLength": 120,
+              "description": "Nombre breve de la acción o del evento."
+            },
+            "selector": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "Selector CSS del botón seguro que Claude decidió pulsar."
+            },
+            "mensaje": {
+              "type": "string",
+              "maxLength": 1200,
+              "description": "Texto de la respuesta o del resultado de verificación que Claude quiere mostrar."
             }
           },
           "required": [
-            "action",
+            "accion",
             "space_id",
             "user_name"
           ],
