@@ -163,7 +163,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     const importMap = '<script type="importmap">' + JSON.stringify({ imports }) + '</script>';
     if (/<head[^>]*>/i.test(html)) html = html.replace(/<head([^>]*)>/i, '<head$1>' + importMap);
     else html = importMap + html;
-    const virtualFiles = Object.fromEntries([...byPath.entries()].filter(([path, content]) => /\\.(?:tsx?|jsx?|json|css|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf)$/i.test(path) && !/(^|\\/)(?:node_modules|dist|build|\\.git)\\//.test(path) && content.length <= 1_000_000 && !/(?:package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock|bun\\.lock)$/i.test(path)));
+        const virtualFiles = Object.fromEntries([...byPath.entries()].filter(([path, content]) => /\.(?:tsx?|jsx?|json|css|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf)$/i.test(path) && !/(^|\/)(?:node_modules|dist|build|\.git)\//.test(path) && content.length <= 1_000_000 && !/(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock)$/i.test(path)));
     const runtime = '<div id="depof-react-root"></div>' +
       '<script src="/api/test-web/dependency/esbuild"></script>' +
       '<script type="module">(async function(){const output=document.getElementById("depof-react-root");try{' +
