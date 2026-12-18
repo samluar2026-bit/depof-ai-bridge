@@ -100,10 +100,12 @@ export interface BuiltPage { entry: string; html: string; inlined: string[]; not
 export function buildTestPage(files: { path: string; content: string }[]): BuiltPage | null {
   const byPath = new Map(files.map(f => [normalizePath(f.path), f.content]));
   const htmlFiles = [...byPath.keys()].filter(p => /\.html?$/i.test(p));
-  const entry = byPath.has('index.html') ? 'index.html' : htmlFiles.find(p => /(^|\/)index\.html?$/i.test(p)) ?? htmlFiles[0];
+  const hasRunnableSource = [...byPath.keys()].some(path => /\.(jsx|tsx|py)$/i.test(path));
+  const entry = (byPath.has('index.html') ? 'index.html' : htmlFiles.find(p => /(^|\/)index\.html?$/i.test(p)) ?? htmlFiles[0])
+    ?? (hasRunnableSource ? '__depof_test_web_auto__.html' : undefined);
   if (!entry) return null;
   const inlined: string[] = [];
-  let html = byPath.get(entry) ?? '';
+  let html = byPath.get(entry) ?? '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main id="root"></main></body></html>';
   html = html.replace(/<link\b[^>]*>/gi, tag => {
     if (!/rel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
     const href = attrValue(tag, 'href');
@@ -119,13 +121,57 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     const path = src ? resolveRef(entry, src) : null;
     const js = path ? byPath.get(path) : undefined;
     if (js === undefined || !path) return whole;
+    if (/\.(jsx|tsx)$/i.test(path)) { inlined.push(path); return ''; }
     inlined.push(path);
     const type = attrValue(tag, 'type');
     const typeAttr = type ? ` type="${type}"` : '';
     return `<script${typeAttr} data-depof-file="${path}">\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`;
   });
-  const usesJsx = [...byPath.keys()].some(p => /\.(jsx|tsx|ts|vue|svelte)$/i.test(p));
-  const note = usesJsx ? 'Este espacio tiene archivos JSX/TSX/Vue/Svelte: test_web ejecuta HTML, CSS y JS directos, así que esas partes pueden no verse igual que en el editor de depof.' : null;
+  // React JSX/TSX: runtime aislado para una entrada sencilla (App, Home, main o index).
+  const reactEntries = [...byPath.entries()].filter(([path]) => /\.(jsx|tsx)$/i.test(path));
+  const reactEntry = reactEntries.find(([path]) => /(^|\/)(main|index)\.(jsx|tsx)$/i.test(path))
+    ?? reactEntries.find(([path]) => /(^|\/)App\.(jsx|tsx)$/i.test(path))
+    ?? reactEntries[0];
+  if (reactEntry) {
+    const [entryPath, source] = reactEntry;
+    const reactCode = source
+      .replace(/^\s*import\s+(?:React\s*,\s*)?\{([^}]*)\}\s+from\s+['"]react['"];?\s*$/gm, (_match, names: string) => 'const { ' + names + ' } = React;')
+      .replace(/^\s*import\s+React\s+from\s+['"]react['"];?\s*$/gm, '')
+      .replace(/^\s*export\s+default\s+function\s+/gm, 'function ')
+      .replace(/^\s*export\s+default\s+(?:App|[A-Za-z_$][\w$]*);?\s*$/gm, '');
+    const runtime = '<div id="depof-react-root"></div>' +
+      '<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>' +
+      '<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>' +
+      '<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>' +
+      '<script>(function(){try{const source=' + JSON.stringify(reactCode) +
+      ';const compiled=Babel.transform(source,{presets:["react"]}).code;' +
+      'new Function("React","ReactDOM",compiled+";const C=typeof App!=="undefined"?App:(typeof Home!=="undefined"?Home:null);if(!C)throw new Error("No se encontró App o Home");ReactDOM.createRoot(document.getElementById("depof-react-root")).render(React.createElement(C));")(React,ReactDOM);' +
+      '}catch(error){const out=document.createElement("pre");out.style.cssText="white-space:pre-wrap;color:#b91c1c;padding:12px";out.textContent="Error React: "+(error?.stack||error);document.body.appendChild(out);}})();</script>';
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, runtime + '</body>') : html + runtime;
+    inlined.push(entryPath);
+  }
+
+  // Python: ejecuta el archivo principal con Pyodide y muestra stdout/stderr.
+  const pythonEntry = [...byPath.entries()].find(([path]) => /(^|\/)main\.py$/i.test(path))
+    ?? [...byPath.entries()].find(([path]) => /\.py$/i.test(path));
+  if (pythonEntry) {
+    const [pythonPath, pythonCode] = pythonEntry;
+    const runtime = '<section style="margin:12px;padding:12px;border:1px solid #64748b;border-radius:8px;background:#0f172a;color:#e2e8f0;font:13px monospace"><strong>Python · ' +
+      pythonPath.replace(/&/g,'&amp;').replace(/</g,'&lt;') +
+      '</strong><pre id="depof-python-output" style="white-space:pre-wrap"></pre></section>' +
+      '<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>' +
+      '<script>(async function(){const out=document.getElementById("depof-python-output");try{const py=await loadPyodide();py.setStdout({batched:v=>{out.textContent+=v+"\\n";}});py.setStderr({batched:v=>{out.textContent+="ERROR: "+v+"\\n";}});await py.runPythonAsync(' +
+      JSON.stringify(pythonCode) +
+      ');if(!out.textContent)out.textContent="Python terminó sin salida.";}catch(error){out.textContent="Error Python: "+String(error?.stack||error);}})();</script>';
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, runtime + '</body>') : html + runtime;
+    inlined.push(pythonPath);
+  }
+
+  const hasOtherFrameworks = [...byPath.keys()].some(path => /\.(vue|svelte)$/i.test(path));
+  const note = reactEntries.length || pythonEntry || hasOtherFrameworks
+    ? 'test_web ejecuta React JSX/TSX sencillo y Python mediante Pyodide dentro del iframe aislado. Los imports de módulos propios y las dependencias npm no se instalan automáticamente.' +
+      (hasOtherFrameworks ? ' Los archivos Vue/Svelte siguen sin ejecutarse en esta vista.' : '')
+    : null;
   if (!/<html[\s>]/i.test(html)) html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`;
   return { entry, html, inlined, note };
 }
