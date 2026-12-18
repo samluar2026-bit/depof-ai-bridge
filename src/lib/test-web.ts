@@ -5,6 +5,8 @@ export const TEST_WEB_COMMANDS = [
   'depof toque <texto del botón o enlace>',
   'depof slep <segundos de 1 a 60>',
   'depof tiempo',
+  'depof barra',
+  'depof escribir "<nombre de la casilla>" <texto>',
 ] as const;
 
 export const OK = 'ok server' as const;
@@ -13,7 +15,9 @@ export const FAIL = 'fallo no server' as const;
 export type TestWebCommand =
   | { cmd: 'toque'; target: string }
   | { cmd: 'slep'; seconds: number }
-  | { cmd: 'tiempo' };
+  | { cmd: 'tiempo' }
+  | { cmd: 'barra' }
+  | { cmd: 'escribir'; field: string; text: string };
 
 export const MAX_SLEEP_SECONDS = 60;
 export const MAX_SESSION_COMMANDS = 40;
@@ -21,11 +25,20 @@ export const MAX_SESSION_COMMANDS = 40;
 /** Parses one fixed command. Anything that is not exactly a fixed command returns null. */
 export function parseTestWebCommand(raw: string): TestWebCommand | null {
   const text = raw.replace(/\s+/g, ' ').trim();
-  const m = /^depof (toque|slep|tiempo)(?: (.*))?$/i.exec(text);
+  const m = /^depof (toque|slep|tiempo|barra|escribir)(?: (.*))?$/i.exec(text);
   if (!m) return null;
   const verb = (m[1] ?? '').toLowerCase();
   const arg = (m[2] ?? '').trim();
   if (verb === 'tiempo') return arg ? null : { cmd: 'tiempo' };
+  if (verb === 'barra') return !arg || /^espaciadora$/i.test(arg) ? { cmd: 'barra' } : null;
+  if (verb === 'escribir') {
+    // Field name must be quoted so it can contain spaces: depof escribir "Tu nombre" Ana
+    const w = /^["“'‘]([^"”'’]{1,80})["”'’]\s+([\s\S]{1,500})$/.exec(raw.trim().replace(/^depof\s+escribir\s+/i, ''));
+    if (!w) return null;
+    const field = (w[1] ?? '').trim();
+    const value = w[2] ?? '';
+    return field && value ? { cmd: 'escribir', field, text: value } : null;
+  }
   if (verb === 'slep') {
     const s = /^(\d+(?:[.,]\d+)?)\s*(?:s|seg|segundos)?$/i.exec(arg);
     if (!s) return null;
@@ -41,6 +54,8 @@ export function parseTestWebCommand(raw: string): TestWebCommand | null {
 export function formatCommand(c: TestWebCommand): string {
   if (c.cmd === 'toque') return `depof toque ${c.target}`;
   if (c.cmd === 'slep') return `depof slep ${c.seconds}`;
+  if (c.cmd === 'barra') return 'depof barra';
+  if (c.cmd === 'escribir') return `depof escribir "${c.field}" ${c.text}`;
   return 'depof tiempo';
 }
 
@@ -170,5 +185,12 @@ export function summarizePage(html: string): PageSummary {
 export function toqueTargetExists(target: string, summary: PageSummary, files: { path: string; content: string }[]): boolean {
   const t = target.toLocaleLowerCase('es');
   if ([...summary.botones, ...summary.enlaces].some(b => { const l = b.toLocaleLowerCase('es'); return l === t || l.includes(t) || t.includes(l); })) return true;
+  return files.some(f => /\.(html?|js|mjs|jsx|tsx|ts)$/i.test(f.path) && f.content.toLocaleLowerCase('es').includes(t));
+}
+
+/** An escribir field is accepted when it matches a static field (placeholder, name, id) or appears in the page code. */
+export function fieldExists(field: string, summary: PageSummary, files: { path: string; content: string }[]): boolean {
+  const t = field.toLocaleLowerCase('es');
+  if (summary.campos.some(c => c.toLocaleLowerCase('es').includes(t))) return true;
   return files.some(f => /\.(html?|js|mjs|jsx|tsx|ts)$/i.test(f.path) && f.content.toLocaleLowerCase('es').includes(t));
 }

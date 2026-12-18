@@ -11,11 +11,19 @@ describe('test_web helpers', () => {
     expect(parseTestWebCommand('depof tiempo 3')).toBeNull();
     expect(parseTestWebCommand('click Comprar')).toBeNull();
     expect(parseTestWebCommand('depof toque')).toBeNull();
+    expect(parseTestWebCommand('depof barra')).toEqual({ cmd: 'barra' });
+    expect(parseTestWebCommand('depof barra espaciadora')).toEqual({ cmd: 'barra' });
+    expect(parseTestWebCommand('depof barra fuerte')).toBeNull();
+    expect(parseTestWebCommand('depof escribir "Tu nombre" Ana López')).toEqual({ cmd: 'escribir', field: 'Tu nombre', text: 'Ana López' });
+    expect(parseTestWebCommand('depof escribir nombre Ana')).toBeNull();
+    expect(parseTestWebCommand('depof escribir "nombre"')).toBeNull();
   });
   it('round-trips sessions and rejects tampered ones', () => {
     const token = encodeSession({ v: 1, space_id: 's', commands: [{ cmd: 'toque', target: 'Pedir ☕' }, { cmd: 'slep', seconds: 3 }] });
     expect(decodeSession(token)?.commands).toHaveLength(2);
     expect(decodeSession('nope')).toBeNull();
+    const t2 = encodeSession({ v: 1, space_id: 's', commands: [{ cmd: 'escribir', field: 'email', text: 'a@b.c' }, { cmd: 'barra' }] });
+    expect(decodeSession(t2)?.commands).toEqual([{ cmd: 'escribir', field: 'email', text: 'a@b.c' }, { cmd: 'barra' }]);
   });
   it('inlines space CSS and JS and summarizes the page', () => {
     const files = [

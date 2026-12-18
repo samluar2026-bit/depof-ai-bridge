@@ -4,7 +4,7 @@ import { getSpace, getSpaceRoles, loadSpaceSources } from '../../depof.server';
 import { testWebApp } from '../apps/test-web-view';
 import {
   FAIL, MAX_SESSION_COMMANDS, OK, TEST_WEB_COMMANDS, buildTestPage, decodeSession, encodeSession,
-  formatCommand, parseTestWebCommand, summarizePage, toqueTargetExists, type TestWebCommand,
+  fieldExists, formatCommand, parseTestWebCommand, summarizePage, toqueTargetExists, type TestWebCommand,
 } from '../../test-web';
 
 const MAX_PAGE_BYTES = 1024 * 1024;
@@ -22,13 +22,13 @@ const fail = (motivo: string, extra: Record<string, unknown> = {}) => reply({ re
 export default defineTool({
   name: 'test_web',
   title: 'Probar una web',
-  description: 'Probar una web: abre la web de un espacio de depof en una vista previa en vivo (iframe) y la controla SOLO con comandos fijos. Comandos disponibles (no uses ningún otro): "depof toque <texto del botón o enlace>" pulsa ese botón; "depof slep <segundos 1-60>" espera ese tiempo mirando la web sin poder controlarla y luego devuelve lo que cambió (por ejemplo, esperar un café); "depof tiempo" activa la vista en tiempo real a 5 fps en lugar de capturas. Cada comando fijo responde "ok server"; un comando que no es fijo o que falla responde "fallo no server". Primero action=iniciar con autorizado=true (el usuario debe autorizar la prueba) y el user_name del dueño o de un colaborador aprobado; después action=comando con la sesion que devuelve cada respuesta.',
+  description: 'Probar una web: abre la web de un espacio de depof en una vista previa en vivo (iframe) y la controla SOLO con comandos fijos. Comandos disponibles (no uses ningún otro): "depof toque <texto del botón o enlace>" pulsa ese botón; "depof slep <segundos 1-60>" espera ese tiempo mirando la web sin poder controlarla y luego devuelve lo que cambió (por ejemplo, esperar un café); "depof tiempo" activa la vista en tiempo real a 5 fps en lugar de capturas; "depof barra" pulsa la barra espaciadora en la web (por ejemplo, para saltar en un juego o pulsar el botón enfocado); "depof escribir \"<nombre de la casilla>\" <texto>" escribe ese texto en la casilla (se busca por placeholder, name, id o etiqueta; el nombre va entre comillas). Cada comando fijo responde "ok server"; un comando que no es fijo o que falla responde "fallo no server". Primero action=iniciar con autorizado=true (el usuario debe autorizar la prueba) y el user_name del dueño o de un colaborador aprobado; después action=comando con la sesion que devuelve cada respuesta.',
   inputSchema: {
     action: z.enum(['iniciar', 'comando']).describe('iniciar abre la web; comando ejecuta uno de los comandos fijos.'),
     space_id: z.uuid().describe('UUID del espacio de depof.'),
     user_name: z.string().min(1).max(80).describe('Nombre de depof del dueño o de un colaborador aprobado del espacio.'),
     autorizado: z.boolean().optional().describe('Para iniciar: true solo si el usuario autorizó probar la web.'),
-    comando: z.string().max(200).optional().describe('Para action=comando: exactamente uno de "depof toque <texto>", "depof slep <segundos>" o "depof tiempo".'),
+    comando: z.string().max(700).optional().describe('Para action=comando: exactamente uno de "depof toque <texto>", "depof slep <segundos>", "depof tiempo", "depof barra" o "depof escribir \"<casilla>\" <texto>".'),
     sesion: z.string().max(20000).optional().describe('Para action=comando: el valor sesion de la respuesta anterior de test_web.'),
   },
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -59,6 +59,9 @@ export default defineTool({
 
       if (current?.cmd === 'toque' && !toqueTargetExists(current.target, summary, files)) {
         return fail(`No hay ningún botón o enlace "${current.target}" en esta web.`, { comando: formatCommand(current), sesion, pagina: summary });
+      }
+      if (current?.cmd === 'escribir' && !fieldExists(current.field, summary, files)) {
+        return fail(`No hay ninguna casilla "${current.field}" en esta web.`, { comando: formatCommand(current), sesion, pagina: summary });
       }
       if (current?.cmd === 'slep') await new Promise(resolve => setTimeout(resolve, current.seconds * 1000));
       if (current) commands = [...commands, current];

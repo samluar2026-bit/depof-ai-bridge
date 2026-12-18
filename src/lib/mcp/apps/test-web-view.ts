@@ -127,6 +127,19 @@ const html = String.raw`<!doctype html>
     for (var i = 0; i < els.length; i++) { var l = textOf(els[i]).toLocaleLowerCase('es'); if (!l) continue; if (l === t && !exact) exact = els[i]; else if (l.indexOf(t) === 0 && !starts) starts = els[i]; else if (l.indexOf(t) >= 0 && !contains) contains = els[i]; }
     return exact || starts || contains;
   }
+  function labelFor(el){
+    var d = el.ownerDocument, parts = [el.placeholder, el.name, el.id, el.getAttribute('aria-label'), el.title];
+    if (el.id) { var l = d.querySelector('label[for="' + el.id.replace(/"/g, '') + '"]'); if (l) parts.push(textOf(l)); }
+    var wrapL = el.closest && el.closest('label'); if (wrapL) parts.push(textOf(wrapL));
+    return parts.filter(Boolean).join(' | ').toLocaleLowerCase('es');
+  }
+  function findField(name){
+    var t = name.toLocaleLowerCase('es');
+    var list = pageDoc.querySelectorAll('input:not([type=button]):not([type=submit]):not([type=reset]):not([type=hidden]), textarea, select, [contenteditable=""], [contenteditable=true]');
+    var exact = null, part = null;
+    for (var i = 0; i < list.length; i++) { var el = list[i]; if (el.closest && el.closest('#dtw-ui')) continue; var l = labelFor(el); if (!l) continue; if (l.split(' | ').indexOf(t) >= 0 && !exact) exact = el; else if (l.indexOf(t) >= 0 && !part) part = el; }
+    return exact || part;
+  }
   async function runCommand(c, isLast){
     if (c.cmd === 'toque') {
       var el = findTarget(c.target);
@@ -139,6 +152,27 @@ const html = String.raw`<!doctype html>
       var end = Date.now() + c.seconds * 1000;
       while (Date.now() < end) { frames++; lockText.textContent = 'depof slep · ' + Math.ceil((end - Date.now()) / 1000) + ' s · mirando en vivo'; await sleep(200); }
       lock.style.display = 'none'; setState('lista', 'dtw-live'); log('depof slep ' + c.seconds + ' → ok server', 'ok'); return true;
+    }
+    if (c.cmd === 'barra') {
+      var tgt = (pageDoc.activeElement && pageDoc.activeElement !== pageDoc.body) ? pageDoc.activeElement : pageDoc.body;
+      var opts = { key: ' ', code: 'Space', keyCode: 32, which: 32, bubbles: true, cancelable: true };
+      var ok1 = tgt.dispatchEvent(new KeyboardEvent('keydown', opts));
+      tgt.dispatchEvent(new KeyboardEvent('keypress', opts));
+      tgt.dispatchEvent(new KeyboardEvent('keyup', opts));
+      var tag = (tgt.tagName || '').toLowerCase();
+      if (ok1 && (tag === 'button' || (tag === 'input' && /^(button|submit|reset|checkbox|radio)$/i.test(tgt.type || '')))) tgt.click();
+      log('depof barra → ok server (barra espaciadora)', 'ok'); await sleep(250); return true;
+    }
+    if (c.cmd === 'escribir') {
+      var input = findField(c.field);
+      if (!input) { log('depof escribir "' + c.field + '" → fallo no server (no hay esa casilla)', 'bad'); return false; }
+      try { input.scrollIntoView({ block: 'center' }); input.focus(); } catch (e) {}
+      var proto = input.tagName.toLowerCase() === 'textarea' ? input.ownerDocument.defaultView.HTMLTextAreaElement.prototype : input.tagName.toLowerCase() === 'select' ? input.ownerDocument.defaultView.HTMLSelectElement.prototype : input.ownerDocument.defaultView.HTMLInputElement.prototype;
+      var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (input.isContentEditable) input.textContent = c.text; else if (desc && desc.set) desc.set.call(input, c.text); else input.value = c.text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      log('depof escribir "' + c.field + '" ' + c.text + ' → ok server', 'ok'); await sleep(250); return true;
     }
     if (c.cmd === 'tiempo') { startLive(); setState('en vivo 5 fps', 'dtw-live'); log('depof tiempo → ok server (vista en vivo a 5 fps)', 'ok'); return true; }
     log('Comando no fijo → fallo no server', 'bad'); return false;
@@ -154,7 +188,7 @@ const html = String.raw`<!doctype html>
     setState('lista', 'dtw-live'); sizeChanged();
     await sleep(400);
     var cmds = data.commands || [];
-    if (cmds.length) log('Reproduciendo ' + cmds.length + ' comando(s) de la sesión…', 'info'); else log('Web cargada → ok server. Comandos: depof toque <texto>, depof slep <seg>, depof tiempo', 'ok');
+    if (cmds.length) log('Reproduciendo ' + cmds.length + ' comando(s) de la sesión…', 'info'); else log('Web cargada → ok server. Comandos: depof toque <texto>, depof slep <seg>, depof tiempo, depof barra, depof escribir "<casilla>" <texto>', 'ok');
     for (var i = 0; i < cmds.length; i++) await runCommand(cmds[i], i === cmds.length - 1);
     pushContext(true); sizeChanged();
   }
