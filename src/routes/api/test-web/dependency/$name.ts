@@ -11,10 +11,13 @@ const SOURCES: Record<string, string[]> = {
     'https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js',
   ],
-  babel: [
-    'https://unpkg.com/@babel/standalone/babel.min.js',
-    'https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js',
+  esbuild: [
+    'https://unpkg.com/esbuild-wasm@0.25.5/lib/browser.min.js',
+    'https://cdn.jsdelivr.net/npm/esbuild-wasm@0.25.5/lib/browser.min.js',
+  ],
+  'esbuild-wasm': [
+    'https://unpkg.com/esbuild-wasm@0.25.5/esbuild.wasm',
+    'https://cdn.jsdelivr.net/npm/esbuild-wasm@0.25.5/esbuild.wasm',
   ],
 };
 
@@ -29,11 +32,11 @@ export const Route = createFileRoute('/api/test-web/dependency/$name')({
             const upstream = await fetch(url, { headers: { Accept: 'application/javascript,text/javascript;q=0.9,*/*;q=0.1' } });
             if (!upstream.ok) continue;
             const body = await upstream.arrayBuffer();
-            if (body.byteLength === 0 || body.byteLength > 2_500_000) continue;
+            if (body.byteLength === 0 || body.byteLength > (params.name === 'esbuild-wasm' ? 15_000_000 : 2_500_000)) continue;
             return new Response(body, {
               status: 200,
               headers: {
-                'Content-Type': 'application/javascript; charset=utf-8',
+                'Content-Type': params.name === 'esbuild-wasm' ? 'application/wasm' : 'application/javascript; charset=utf-8',
                 'Access-Control-Allow-Origin': '*',
                 'Cache-Control': 'public, max-age=86400, s-maxage=604800',
                 'X-Content-Type-Options': 'nosniff',
