@@ -11,7 +11,7 @@ html,body{margin:0;padding:0;background:#0b1220;color:#e6edf3;font-family:ui-mon
 #dtw-summary{padding:8px 10px;border-top:1px solid #1f2a3d;font-size:11px;line-height:1.45;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#c8d5e6;background:#101a2b}
 #dtw-log{margin:0;padding:8px 10px;font-size:12px;max-height:130px;overflow:auto;border-top:1px solid #1f2a3d}.ok{color:#39ff88}.bad{color:#ff6b6b}.info{color:#58a6ff}
 </style></head><body>
-<div id="dtw-bar"><span id="dtw-logo">depof · test_web</span><span id="dtw-name" class="pill">cargando…</span><span id="dtw-state" class="pill">esperando</span></div>
+<div id="dtw-bar"><span id="dtw-logo">depof · accion_depof</span><span id="dtw-name" class="pill">cargando…</span><span id="dtw-state" class="pill">esperando</span></div>
 <div id="dtw-wrap"></div><div id="dtw-summary">Resumen textual de la web · esperando…</div><div id="dtw-log"><div class="info">Esperando la página del espacio…</div></div>
 <script>
 (function(){
@@ -72,6 +72,15 @@ screenshot:async function(){var clone=document.body.cloneNode(true);clone.queryS
   async function render(result){
     var data=result&&result._meta&&result._meta.depof_test_web;if(!data||!data.html){log('La respuesta no contiene una web.','bad');return}
     document.getElementById('dtw-name').textContent=data.space_name||'espacio';
+    if(data.event){
+      var event=data.event,kind=event.tipo||'evento',label=event.nombre||kind,message=event.mensaje||'';
+      var eventClass=kind==='interfaz_verificada'?'ok':kind==='accion_depof'?'info':'';
+      log('['+kind+'] '+label,eventClass);
+      if(message)log(message,eventClass);
+      if(kind==='accion_depof')setState('ejecutando acción');
+      else if(kind==='accion_realizada')setState('respuesta comunicada');
+      else if(kind==='interfaz_verificada')setState('verificación comunicada');
+    }
     if(data.html!==mountedHtml){
       if(frame)frame.remove();frame=document.createElement('iframe');frame.id='dtw-frame';frame.setAttribute('sandbox','allow-scripts');frameReadyResolve=null;frameReadyComplete=false;frameLoadComplete=false;runtimeErrors=[];frame.srcdoc=bridgeHtml(data.html);wrap.replaceChildren(frame);mountedHtml=data.html;executed=0;lastContext='';setState('cargando vista aislada');await new Promise(function(resolve,reject){var settled=false;var timeout=setTimeout(function(){if(settled)return;settled=true;frameReadyResolve=null;reject(Error('La vista aislada no confirmó que su script de inicio se ejecutara en 15000 ms'))},15000);frameReadyResolve=function(){if(settled)return;settled=true;clearTimeout(timeout);resolve()};frame.addEventListener('load',function(){frameLoadComplete=true;if(settled)return;if(frameReadyComplete&&frameReadyResolve){frameReadyResolve();frameReadyResolve=null}else setState('HTML cargado; esperando inicialización JavaScript')},{once:true})});log('Vista aislada inicializada.','ok');
     }
@@ -86,9 +95,9 @@ screenshot:async function(){var clone=document.body.cloneNode(true);clone.queryS
 </script></body></html>`;
 
 export const testWebApp = defineApp({
-  name: 'test-web',
-  title: 'Probar una web (depof)',
-  description: 'Inspección y pruebas de interfaz con JavaScript limitado, iframe aislado, resultados textuales y capturas visuales enviadas al modelo.',
+  name: 'accion-depof',
+  title: 'Acciones Depof en vista previa',
+  description: 'Vista previa compartida con acciones y verificaciones en tiempo real.',
   html,
   prefersBorder: true,
   csp: { resourceDomains: ['https://depofmcp.lovable.app','https://cdn.jsdelivr.net','https://unpkg.com','https://cdnjs.cloudflare.com','https://esm.sh','https://cdn.tailwindcss.com','https://fonts.googleapis.com','https://fonts.gstatic.com','https://images.unsplash.com'] },
