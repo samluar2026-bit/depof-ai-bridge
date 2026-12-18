@@ -169,7 +169,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
       '<script src="/api/test-web/dependency/esbuild"></script>' +
       '<script type="module">(async function(){const output=document.getElementById("depof-react-root");try{' +
       'if(!window.esbuild)throw new Error("No se cargó esbuild-wasm.");' +
-      'await esbuild.initialize({wasmURL:"/api/test-web/dependency/esbuild-wasm"});' +
+      'await esbuild.initialize({wasmURL:"/api/test-web/dependency/esbuild-wasm",worker:false});' +
       'const files=' + JSON.stringify(virtualFiles) + ';' +
       'function norm(p){const a=[];for(const part of p.split("/")){if(!part||part===".")continue;if(part==="..")a.pop();else a.push(part)}return a.join("/")}' +
       'function findFile(p){const candidates=[p,p+".tsx",p+".ts",p+".jsx",p+".js",p+".json",p+".css",p+"/index.tsx",p+"/index.ts",p+"/index.jsx",p+"/index.js"];for(const c of candidates)if(Object.prototype.hasOwnProperty.call(files,c))return c;return null}' +
