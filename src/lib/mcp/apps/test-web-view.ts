@@ -114,6 +114,17 @@ const html = String.raw`<!doctype html>
           return originalError.apply(null, arguments);
         };
       }
+      if (typeof view.fetch === 'function' && !view.__depofFetchWrapped) {
+        var originalFetch = view.fetch.bind(view);
+        view.fetch = function(input, init){
+          var requestUrl = typeof input === 'string' ? input : (input && input.url) || '';
+          return originalFetch(input, init).catch(function(error){
+            recordIssue('fetch', safeUrl(requestUrl, doc.baseURI) + ' · ' + (error && error.message ? error.message : 'Failed to fetch'));
+            throw error;
+          });
+        };
+        view.__depofFetchWrapped = true;
+      }
     }
     if (typeof view.MutationObserver === 'function') {
       if (pageObserver) pageObserver.disconnect();
@@ -278,7 +289,7 @@ const html = String.raw`<!doctype html>
     finally { processingResult = false; }
   }
 
-  request('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'depof-test-web', version: '1.0.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } })
+  request('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'depof-test-web', version: '1.1.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } })
     .then(function(){ notify('ui/notifications/initialized', {}); sizeChanged(); })
     .catch(function(){ notify('ui/notifications/initialized', {}); });
 })();
