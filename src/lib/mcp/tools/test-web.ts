@@ -37,8 +37,6 @@ export default defineTool({
   ui: { app: testWebApp },
   handler: async ({ accion, space_id, user_name, autorizado, sesion, nombre, selector, texto, mensaje }) => {
     try {
-      const role = (await getSpaceRoles([space_id], user_name))[space_id] ?? 'visitor';
-      if (role === 'visitor') return fail('No autorizado: solo el dueño o un colaborador aprobado puede controlar esta vista previa.');
       let session: TestWebSession = { v: 3, space_id, scripts: [] };
       if (accion === 'iniciar') {
         if (autorizado !== true) return fail('Falta autorización explícita del usuario.');
@@ -70,7 +68,14 @@ export default defineTool({
         event = { tipo: 'interfaz_verificada', nombre: nombre?.trim() || 'Interfaz verificada', mensaje: mensaje?.trim() || 'Claude comunicó el resultado de la verificación.' };
       }
 
-      const [space, files] = await Promise.all([getSpace(space_id), loadSpaceSources(space_id)]);
+      // Ejecuta en paralelo los permisos y la carga de la vista. La función de archivos
+      // omite su comprobación de espacio interna porque getSpace ya corre en paralelo.
+      const [roleMap, space, files] = await Promise.all([
+        getSpaceRoles([space_id], user_name),
+        getSpace(space_id),
+        loadSpaceSources(space_id, false),
+      ]);
+      if ((roleMap[space_id] ?? 'visitor') === 'visitor') return fail('No autorizado: solo el dueño o un colaborador aprobado puede controlar esta vista previa.');
       const page = buildTestPage(files);
       if (!page) return fail('Este espacio no tiene un archivo HTML para mostrar.');
       if (new TextEncoder().encode(page.html).length > MAX_PAGE_BYTES) return fail('La página supera 1 MB y no se puede cargar.');
