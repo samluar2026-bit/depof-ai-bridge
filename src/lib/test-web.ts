@@ -119,6 +119,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     const path = src ? resolveRef(entry, src) : null;
     const js = path ? byPath.get(path) : undefined;
     if (js === undefined || !path) return whole;
+    if (/\\.(jsx|tsx)$/i.test(path)) { inlined.push(path); return ''; }
     inlined.push(path);
     const type = attrValue(tag, 'type');
     const typeAttr = type ? ` type="${type}"` : '';
