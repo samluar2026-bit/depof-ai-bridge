@@ -142,26 +142,28 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
     ?? reactEntries[0];
   if (reactEntry) {
     const [entryPath] = reactEntry;
+    const reactVersion = String(dependencies.react ?? '18.3.1').replace(/^[^0-9]*/, '') || '18.3.1';
+    const reactDomVersion = String(dependencies['react-dom'] ?? reactVersion).replace(/^[^0-9]*/, '') || reactVersion;
     const imports: Record<string, string> = {
-      react: 'https://esm.sh/react@18.3.1?dev',
-      'react/': 'https://esm.sh/react@18.3.1/',
-      'react-dom': 'https://esm.sh/react-dom@18.3.1?external=react&dev',
-      'react-dom/': 'https://esm.sh/react-dom@18.3.1/',
-      'react-dom/client': 'https://esm.sh/react-dom@18.3.1/client?external=react&dev',
-      'react/jsx-runtime': 'https://esm.sh/react@18.3.1/jsx-runtime?dev',
-      'react/jsx-dev-runtime': 'https://esm.sh/react@18.3.1/jsx-dev-runtime?dev',
+      react: 'https://esm.sh/react@' + reactVersion + '?dev',
+      'react/': 'https://esm.sh/react@' + reactVersion + '/',
+      'react-dom': 'https://esm.sh/react-dom@' + reactDomVersion + '?external=react&dev',
+      'react-dom/': 'https://esm.sh/react-dom@' + reactDomVersion + '/',
+      'react-dom/client': 'https://esm.sh/react-dom@' + reactDomVersion + '/client?external=react&dev',
+      'react/jsx-runtime': 'https://esm.sh/react@' + reactVersion + '/jsx-runtime?dev',
+      'react/jsx-dev-runtime': 'https://esm.sh/react@' + reactVersion + '/jsx-dev-runtime?dev',
     };
     for (const [name, rawVersion] of Object.entries(dependencies)) {
       if (name === 'react' || name === 'react-dom' || !/^(?:@?[a-z0-9][a-z0-9._-]*)(?:\/[a-z0-9._-]+)?$/i.test(name)) continue;
       const version = String(rawVersion).replace(/^[^0-9]*/, '') || 'latest';
-      const encodedName = name.split('/').map(part => encodeURIComponent(part)).join('/');
+      const encodedName = name;
       imports[name] = 'https://esm.sh/' + encodedName + '@' + version + '?external=react,react-dom&dev';
       imports[name + '/'] = 'https://esm.sh/' + encodedName + '@' + version + '/';
     }
     const importMap = '<script type="importmap">' + JSON.stringify({ imports }) + '</script>';
     if (/<head[^>]*>/i.test(html)) html = html.replace(/<head([^>]*)>/i, '<head$1>' + importMap);
     else html = importMap + html;
-    const virtualFiles = Object.fromEntries([...byPath.entries()]);
+    const virtualFiles = Object.fromEntries([...byPath.entries()].filter(([path, content]) => /\\.(?:tsx?|jsx?|json|css|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf)$/i.test(path) && !/(^|\\/)(?:node_modules|dist|build|\\.git)\\//.test(path) && content.length <= 1_000_000 && !/(?:package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock|bun\\.lock)$/i.test(path)));
     const runtime = '<div id="depof-react-root"></div>' +
       '<script src="/api/test-web/dependency/esbuild"></script>' +
       '<script type="module">(async function(){const output=document.getElementById("depof-react-root");try{' +
@@ -170,7 +172,7 @@ export function buildTestPage(files: { path: string; content: string }[]): Built
       'const files=' + JSON.stringify(virtualFiles) + ';' +
       'function norm(p){const a=[];for(const part of p.split("/")){if(!part||part===".")continue;if(part==="..")a.pop();else a.push(part)}return a.join("/")}' +
       'function findFile(p){const candidates=[p,p+".tsx",p+".ts",p+".jsx",p+".js",p+".json",p+".css",p+"/index.tsx",p+"/index.ts",p+"/index.jsx",p+"/index.js"];for(const c of candidates)if(Object.prototype.hasOwnProperty.call(files,c))return c;return null}' +
-      'const plugin={name:"depof-space-files",setup(build){build.onResolve({filter:/.*/},args=>{const spec=args.path;if(args.kind==="entry-point"){const entry=findFile(spec);if(entry)return {path:entry,namespace:"depof-space"}}if(spec.startsWith("./")||spec.startsWith("../")||spec.startsWith("@/")){const base=spec.startsWith("@/")?"src/"+spec.slice(2):norm((args.resolveDir?args.resolveDir+"/":"")+spec);const found=findFile(base);if(!found)throw new Error("No se encontró el módulo local: "+spec+" (desde "+args.importer+")");return {path:found,namespace:"depof-space"}}return {path:spec,external:true}});build.onLoad({filter:/.*/,namespace:"depof-space"},args=>{const path=args.path,content=files[path];if(typeof content!=="string")throw new Error("Archivo local no disponible: "+path);const ext=path.split(".").pop().toLowerCase();if(ext==="css"){return {contents:"const s=document.createElement(\\\"style\\\");s.dataset.depofFile="+JSON.stringify(path)+";s.textContent="+JSON.stringify(content)+";document.head.appendChild(s);export default s;",loader:"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}}const loaders={tsx:"tsx",ts:"ts",jsx:"jsx",js:"jsx",json:"json",svg:"dataurl",png:"dataurl",jpg:"dataurl",jpeg:"dataurl",gif:"dataurl",webp:"dataurl",ico:"dataurl",woff:"dataurl",woff2:"dataurl",ttf:"dataurl",otf:"dataurl",txt:"text"};return {contents:content,loader:loaders[ext]||"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}})}};' +
+      'const plugin={name:"depof-space-files",setup(build){build.onResolve({filter:/.*/},args=>{const spec=args.path;if(args.kind==="entry-point"){const entry=findFile(spec);if(entry)return {path:entry,namespace:"depof-space"}}if(spec.startsWith("./")||spec.startsWith("../")||spec.startsWith("@/")){const base=spec.startsWith("@/")?"src/"+spec.slice(2):norm((args.resolveDir?args.resolveDir+"/":"")+spec);const found=findFile(base);if(!found)throw new Error("No se encontró el módulo local: "+spec+" (desde "+args.importer+")");return {path:found,namespace:"depof-space"}}return {path:spec,external:true}});build.onLoad({filter:/.*/,namespace:"depof-space"},args=>{const path=args.path,content=files[path];if(typeof content!=="string")throw new Error("Archivo local no disponible: "+path);const ext=path.split(".").pop().toLowerCase();if(ext==="css"){return {contents:"const s=document.createElement(String.fromCharCode(115,116,121,108,101));s.dataset.depofFile="+JSON.stringify(path)+";s.textContent="+JSON.stringify(content)+";document.head.appendChild(s);export default s;",loader:"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}}const loaders={tsx:"tsx",ts:"ts",jsx:"jsx",js:"jsx",json:"json",svg:"dataurl",png:"dataurl",jpg:"dataurl",jpeg:"dataurl",gif:"dataurl",webp:"dataurl",ico:"dataurl",woff:"dataurl",woff2:"dataurl",ttf:"dataurl",otf:"dataurl",txt:"text"};return {contents:content,loader:loaders[ext]||"js",resolveDir:"/"+path.slice(0,path.lastIndexOf("/"))}})}};' +
       'const result=await esbuild.build({entryPoints:[' + JSON.stringify(entryPath) + '],bundle:true,write:false,format:"esm",platform:"browser",target:"es2020",packages:"external",jsx:"automatic",sourcemap:"inline",plugins:[plugin],logLevel:"silent"});' +
       'const js=result.outputFiles.find(file=>file.path.endsWith(".js"));if(!js)throw new Error("esbuild no generó el módulo JavaScript.");' +
       'const url=URL.createObjectURL(new Blob([js.text],{type:"text/javascript"}));try{const app=await import(url);const React=await import("react");const ReactDOM=await import("react-dom/client");const Component=app.default||app.App||app.Home;if(Component&&!output.childNodes.length)ReactDOM.createRoot(output).render(React.createElement(Component));}finally{URL.revokeObjectURL(url)}' +
