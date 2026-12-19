@@ -49,7 +49,7 @@ export default defineTool({
         headers: {
           apikey: REPORTS_KEY,
           'Content-Type': 'application/json',
-          Prefer: 'return=representation',
+          Prefer: 'return=minimal',
         },
         body: JSON.stringify({
           space_id,
@@ -68,22 +68,19 @@ export default defineTool({
         throw new Error(message);
       }
 
-      const saved = Array.isArray(body) ? body[0] : null;
-      if (!saved?.id) throw new Error('Depof no confirmó que el reporte se haya guardado.');
       return {
         content: [{
           type: 'text',
           text: JSON.stringify({
             submitted: true,
-            report_id: saved.id,
             space_id,
             space_name: space.name,
             reporter_name: reporter,
             reported_name: reported,
             reason,
-            status: saved.status ?? 'pending',
+            status: 'pending',
             guardian_status: 'not_connected',
-            message: 'Reporte guardado en la bandeja privada de Depof. El Guardian actual no procesa esta tabla automáticamente.',
+            message: 'Depof aceptó el reporte y lo guardó en la bandeja privada. El Guardian actual no procesa esta tabla automáticamente.',
           }),
         }],
       };
