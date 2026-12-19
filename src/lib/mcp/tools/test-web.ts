@@ -1,84 +1,102 @@
 import { defineTool, ToolError } from '@lovable.dev/mcp-js';
 import { z } from 'zod';
-import { getSpace, getSpaceRoles, loadSpaceSources } from '../../depof.server';
+import { getSpace, getSpaceRoles } from '../../depof.server';
 import { testWebApp } from '../apps/test-web-view';
+import { runInCloudBrowser } from '../../test-web-browser.server';
 import {
-  FAIL, MAX_SESSION_COMMANDS, OK, TEST_WEB_COMMANDS, buildTestPage, decodeSession, encodeSession,
-  formatCommand, parseTestWebCommand, summarizePage, toqueTargetExists, type TestWebCommand,
+  MAX_ACTIONS_PER_CALL, MAX_SESSION_ACTIONS, actionProblem, actionSchema, decodeSession, describeAction,
+  encodeSession, totalWaitMs, type TestWebAction,
 } from '../../test-web';
 
-const MAX_PAGE_BYTES = 1024 * 1024;
+export const TEST_WEB_ORIGIN = 'https://depofmcp.lovable.app';
+const MAX_SESSION_WAIT_MS = 20000;
 
-function reply(body: Record<string, unknown>, meta?: Record<string, unknown>) {
-  const result: { content: { type: 'text'; text: string }[]; _meta?: Record<string, unknown> } = {
-    content: [{ type: 'text', text: JSON.stringify({ ...body, comandos_disponibles: TEST_WEB_COMMANDS }) }],
-  };
-  if (meta) result._meta = meta;
-  return result;
+type Block = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
+const fail = (motivo: string, extra: Record<string, unknown> = {}) => ({ content: [{ type: 'text' as const, text: JSON.stringify({ resultado: 'fallo', motivo, ...extra }) }] });
+
+interface PageResult {
+  acciones?: { ok?: boolean }[];
+  estado?: unknown;
+  consola?: { nivel?: string }[];
+  red?: unknown[];
+  dialogos?: unknown[];
+  error?: string;
 }
-
-const fail = (motivo: string, extra: Record<string, unknown> = {}) => reply({ resultado: FAIL, motivo, ...extra });
 
 export default defineTool({
   name: 'test_web',
   title: 'Probar una web',
-  description: 'Probar una web: abre la web de un espacio de depof en una vista previa en vivo (iframe) y la controla SOLO con comandos fijos. Comandos disponibles (no uses ningún otro): "depof toque <texto del botón o enlace>" pulsa ese botón; "depof slep <segundos 1-60>" espera ese tiempo mirando la web sin poder controlarla y luego devuelve lo que cambió (por ejemplo, esperar un café); "depof tiempo" activa la vista en tiempo real a 5 fps en lugar de capturas. Cada comando fijo responde "ok server"; un comando que no es fijo o que falla responde "fallo no server". Primero action=iniciar con autorizado=true (el usuario debe autorizar la prueba) y el user_name del dueño o de un colaborador aprobado; después action=comando con la sesion que devuelve cada respuesta.',
+  description: 'Probar una web: abre la web de un espacio de depof en un navegador real (HTML, CSS, JS, React/JSX/TSX, Vue, Svelte, Preact, Lit y Python como en depof), hace acciones reales (clic, escribir en campos, teclas como la barra espaciadora, esperar, scroll, hover, seleccionar, navegar, ejecutar JavaScript) y devuelve, en cada llamada, una CAPTURA actualizada de la web y el resultado real de cada acción: qué texto apareció o desapareció, errores de consola, peticiones de red y diálogos. Si el resultado de una acción es "fallo", léelo: dice el motivo real (por ejemplo, el botón no existe). Flujo: 1) pide al usuario que autorice la prueba y su nombre de depof (dueño o colaborador aprobado); 2) llama sin sesion con autorizado=true (puedes incluir acciones); 3) sigue llamando con la "sesion" que devuelve cada respuesta y nuevas acciones. objetivo acepta un selector CSS o el texto visible, etiqueta o placeholder. Ejemplos: {"tipo":"click","objetivo":"Pedir café"}, {"tipo":"escribir","objetivo":"Tu nombre","texto":"Ana","enter":true}, {"tipo":"tecla","texto":"Space"}, {"tipo":"esperar","ms":3000}.',
   inputSchema: {
-    action: z.enum(['iniciar', 'comando']).describe('iniciar abre la web; comando ejecuta uno de los comandos fijos.'),
     space_id: z.uuid().describe('UUID del espacio de depof.'),
     user_name: z.string().min(1).max(80).describe('Nombre de depof del dueño o de un colaborador aprobado del espacio.'),
-    autorizado: z.boolean().optional().describe('Para iniciar: true solo si el usuario autorizó probar la web.'),
-    comando: z.string().max(200).optional().describe('Para action=comando: exactamente uno de "depof toque <texto>", "depof slep <segundos>" o "depof tiempo".'),
-    sesion: z.string().max(20000).optional().describe('Para action=comando: el valor sesion de la respuesta anterior de test_web.'),
+    autorizado: z.boolean().optional().describe('Al empezar (sin sesion): true solo si el usuario autorizó probar la web.'),
+    sesion: z.string().max(30000).optional().describe('La "sesion" devuelta por la llamada anterior de test_web. Omítela para empezar de cero.'),
+    acciones: z.array(actionSchema).max(MAX_ACTIONS_PER_CALL).optional().describe('Acciones reales a hacer en orden (máx. 10 por llamada).'),
   },
-  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   ui: { app: testWebApp },
-  handler: async ({ action, space_id, user_name, autorizado, comando, sesion }) => {
+  handler: async ({ space_id, user_name, autorizado, sesion, acciones }, ctx) => {
     try {
       const role = (await getSpaceRoles([space_id], user_name))[space_id] ?? 'visitor';
       if (role === 'visitor') return fail('No autorizado: test_web solo funciona en espacios donde user_name es el dueño o un colaborador aprobado.');
+      let previous: TestWebAction[] = [];
+      if (sesion) {
+        const session = decodeSession(sesion);
+        if (!session || session.space_id !== space_id) return fail('Sesión no válida para este espacio: llama sin sesion para empezar de nuevo.');
+        previous = session.actions;
+      } else if (autorizado !== true) {
+        return fail('Falta la autorización: pregunta al usuario si autoriza probar la web y llama con autorizado=true.');
+      }
+      const added = acciones ?? [];
+      for (const [i, a] of added.entries()) {
+        const problem = actionProblem(a);
+        if (problem) return fail(`Acción ${i + 1}: ${problem}`, { sesion: sesion ?? null });
+      }
+      const all = [...previous, ...added];
+      if (all.length > MAX_SESSION_ACTIONS) return fail(`La sesión llegó a ${MAX_SESSION_ACTIONS} acciones. Empieza una nueva (sin sesion) e incluye solo los pasos necesarios para volver al punto actual.`, { sesion: sesion ?? null });
+      if (totalWaitMs(all) > MAX_SESSION_WAIT_MS) return fail(`Las esperas de la sesión suman más de ${MAX_SESSION_WAIT_MS / 1000} s. Empieza una nueva sesión o usa esperas más cortas.`, { sesion: sesion ?? null });
 
-      let commands: TestWebCommand[] = [];
-      let current: TestWebCommand | null = null;
-      if (action === 'iniciar') {
-        if (autorizado !== true) return fail('Falta la autorización: pregunta al usuario si autoriza probar la web y vuelve a llamar con autorizado=true.');
+      const space = await getSpace(space_id);
+      const token = encodeSession({ v: 2, space_id, actions: all });
+      const renderUrl = `${TEST_WEB_ORIGIN}/api/test-web/render?s=${token}`;
+      await ctx.progress({ progress: 0, total: 1, message: 'Abriendo la web en un navegador real…' }).catch(() => {});
+      const run = await runInCloudBrowser(renderUrl, totalWaitMs(all));
+      await ctx.progress({ progress: 1, total: 1, message: 'Listo' }).catch(() => {});
+
+      const meta = { depof_test_web: { live_url: `${renderUrl}&live=1`, space_name: space.name, cloud: run.ok && !!run.result, previous: previous.length } };
+      const content: Block[] = [];
+      if (run.ok && run.result) {
+        const page = run.result as PageResult;
+        const mine = (page.acciones ?? []).slice(previous.length);
+        const allOk = mine.every(a => a.ok);
+        content.push({ type: 'text', text: JSON.stringify({
+          resultado: page.error ? 'fallo' : allOk ? 'ok' : 'fallo',
+          espacio: space.name,
+          acciones: mine,
+          pasos_anteriores_repetidos: previous.length,
+          estado: page.estado,
+          errores_consola: (page.consola ?? []).filter(c => c.nivel === 'error'),
+          consola: (page.consola ?? []).slice(-15),
+          red: page.red,
+          dialogos: page.dialogos,
+          error_pagina: page.error ?? null,
+          sesion: token,
+          motor: run.engine,
+          nota: 'Cada llamada repite los pasos anteriores desde cero en un navegador limpio y luego hace las nuevas acciones. La captura adjunta es la web después de la última acción.',
+        }) });
+        if (run.screenshot) content.push({ type: 'image', data: run.screenshot.data, mimeType: run.screenshot.mimeType });
       } else {
-        const session = sesion ? decodeSession(sesion) : null;
-        if (!session || session.space_id !== space_id) return fail('Sesión no válida: empieza con action=iniciar.');
-        current = comando ? parseTestWebCommand(comando) : null;
-        if (!current) return fail('Ese comando no es fijo. Usa solo los comandos disponibles.', { comando: comando ?? null, sesion });
-        if (session.commands.length >= MAX_SESSION_COMMANDS) return fail('La sesión llegó al límite de comandos: vuelve a iniciar.', { sesion });
-        commands = session.commands;
+        content.push({ type: 'text', text: JSON.stringify({
+          resultado: 'fallo',
+          motivo: `El navegador en la nube no pudo ejecutar la web: ${run.ok ? 'la página no terminó de cargar.' : run.error}`,
+          acciones_pedidas: added.map(describeAction),
+          sesion: token,
+          vista_en_vivo: `${renderUrl}&live=1`,
+          nota: 'Si tu cliente muestra la vista de test_web, la web se ejecuta ahí de verdad y su resultado real llegará como contexto. Si no, vuelve a intentarlo más tarde.',
+        }) });
       }
-
-      const [space, files] = await Promise.all([getSpace(space_id), loadSpaceSources(space_id)]);
-      const page = buildTestPage(files);
-      if (!page) return fail('Este espacio no tiene ningún archivo .html para mostrar.');
-      if (new TextEncoder().encode(page.html).length > MAX_PAGE_BYTES) return fail('La página pasa de 1 MB y no se puede mostrar en la vista previa.');
-      const summary = summarizePage(page.html);
-
-      if (current?.cmd === 'toque' && !toqueTargetExists(current.target, summary, files)) {
-        return fail(`No hay ningún botón o enlace "${current.target}" en esta web.`, { comando: formatCommand(current), sesion, pagina: summary });
-      }
-      if (current?.cmd === 'slep') await new Promise(resolve => setTimeout(resolve, current.seconds * 1000));
-      if (current) commands = [...commands, current];
-
-      const nextSession = encodeSession({ v: 1, space_id, commands });
-      const done = current ? formatCommand(current) : 'iniciar';
-      return reply({
-        resultado: OK,
-        comando: done,
-        espacio: space.name,
-        archivo: page.entry,
-        sesion: nextSession,
-        pagina: summary,
-        nota: page.note,
-        vista: current?.cmd === 'slep'
-          ? `Esperé ${current.seconds} s. La vista en vivo repite la sesión y envía el estado actualizado de la web.`
-          : current?.cmd === 'tiempo'
-            ? 'Vista en tiempo real activada a 5 fps: el estado de la web se actualiza solo mientras cambia.'
-            : 'La vista previa en vivo muestra la web y envía su estado real (texto, botones y campos) cuando termina cada comando.',
-      }, { depof_test_web: { html: page.html, commands, space_name: space.name } });
+      return { content, _meta: meta };
     } catch (error) {
       throw new ToolError(error instanceof Error ? error.message : 'No se pudo probar la web.');
     }

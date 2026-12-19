@@ -59,7 +59,10 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return withWebContainerIsolation(await normalizeCatastrophicSsrResponse(response));
+      const normalized = await normalizeCatastrophicSsrResponse(response);
+      // test_web pages and their CORS proxy load cross-origin scripts and data; isolation would block them.
+      if (new URL(request.url).pathname.startsWith('/api/test-web/')) return normalized;
+      return withWebContainerIsolation(normalized);
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

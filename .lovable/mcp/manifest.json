@@ -868,9 +868,9 @@
       {
         "name": "test_web",
         "title": "Probar una web",
-        "description": "Probar una web: abre la web de un espacio de depof en una vista previa en vivo (iframe) y la controla SOLO con comandos fijos. Comandos disponibles (no uses ningún otro): \"depof toque <texto del botón o enlace>\" pulsa ese botón; \"depof slep <segundos 1-60>\" espera ese tiempo mirando la web sin poder controlarla y luego devuelve lo que cambió (por ejemplo, esperar un café); \"depof tiempo\" activa la vista en tiempo real a 5 fps en lugar de capturas. Cada comando fijo responde \"ok server\"; un comando que no es fijo o que falla responde \"fallo no server\". Primero action=iniciar con autorizado=true (el usuario debe autorizar la prueba) y el user_name del dueño o de un colaborador aprobado; después action=comando con la sesion que devuelve cada respuesta.",
+        "description": "Probar una web: abre la web de un espacio de depof en un navegador real (HTML, CSS, JS, React/JSX/TSX, Vue, Svelte, Preact, Lit y Python como en depof), hace acciones reales (clic, escribir en campos, teclas como la barra espaciadora, esperar, scroll, hover, seleccionar, navegar, ejecutar JavaScript) y devuelve, en cada llamada, una CAPTURA actualizada de la web y el resultado real de cada acción: qué texto apareció o desapareció, errores de consola, peticiones de red y diálogos. Si el resultado de una acción es \"fallo\", léelo: dice el motivo real (por ejemplo, el botón no existe). Flujo: 1) pide al usuario que autorice la prueba y su nombre de depof (dueño o colaborador aprobado); 2) llama sin sesion con autorizado=true (puedes incluir acciones); 3) sigue llamando con la \"sesion\" que devuelve cada respuesta y nuevas acciones. objetivo acepta un selector CSS o el texto visible, etiqueta o placeholder. Ejemplos: {\"tipo\":\"click\",\"objetivo\":\"Pedir café\"}, {\"tipo\":\"escribir\",\"objetivo\":\"Tu nombre\",\"texto\":\"Ana\",\"enter\":true}, {\"tipo\":\"tecla\",\"texto\":\"Space\"}, {\"tipo\":\"esperar\",\"ms\":3000}.",
         "annotations": {
-          "readOnlyHint": true,
+          "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": true
@@ -879,14 +879,6 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
-            "action": {
-              "type": "string",
-              "enum": [
-                "iniciar",
-                "comando"
-              ],
-              "description": "iniciar abre la web; comando ejecuta uno de los comandos fijos."
-            },
             "space_id": {
               "type": "string",
               "format": "uuid",
@@ -900,22 +892,69 @@
               "description": "Nombre de depof del dueño o de un colaborador aprobado del espacio."
             },
             "autorizado": {
-              "description": "Para iniciar: true solo si el usuario autorizó probar la web.",
+              "description": "Al empezar (sin sesion): true solo si el usuario autorizó probar la web.",
               "type": "boolean"
             },
-            "comando": {
-              "description": "Para action=comando: exactamente uno de \"depof toque <texto>\", \"depof slep <segundos>\" o \"depof tiempo\".",
-              "type": "string",
-              "maxLength": 200
-            },
             "sesion": {
-              "description": "Para action=comando: el valor sesion de la respuesta anterior de test_web.",
+              "description": "La \"sesion\" devuelta por la llamada anterior de test_web. Omítela para empezar de cero.",
               "type": "string",
-              "maxLength": 20000
+              "maxLength": 30000
+            },
+            "acciones": {
+              "description": "Acciones reales a hacer en orden (máx. 10 por llamada).",
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "click",
+                      "escribir",
+                      "tecla",
+                      "esperar",
+                      "scroll",
+                      "hover",
+                      "seleccionar",
+                      "navegar",
+                      "js"
+                    ],
+                    "description": "click: pulsa un elemento. escribir: teclea texto en un campo. tecla: pulsa una tecla o combinación (Space, Enter, Tab, Escape, ArrowUp, a, Control+a…). esperar: espera ms. scroll: desplaza la página. hover: pasa el ratón. seleccionar: elige una opción de un <select>. navegar: cambia de ruta (#hash o /ruta). js: ejecuta JavaScript en la página y devuelve su valor."
+                  },
+                  "objetivo": {
+                    "description": "Elemento: selector CSS (#id, .clase, button[type=submit]) o el texto visible / etiqueta / placeholder del elemento. Para tecla es opcional (por defecto el elemento enfocado).",
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "texto": {
+                    "description": "escribir: texto a teclear. tecla: la tecla. seleccionar: valor o texto de la opción. navegar: la ruta. js: el código (puede usar await y return).",
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "ms": {
+                    "description": "esperar: milisegundos (máx. 15000). scroll: píxeles hacia abajo (negativo = arriba).",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 15000
+                  },
+                  "enter": {
+                    "description": "escribir: pulsa Enter al terminar.",
+                    "type": "boolean"
+                  },
+                  "limpiar": {
+                    "description": "escribir: borra el contenido del campo antes (por defecto true).",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "tipo"
+                ],
+                "additionalProperties": false
+              }
             }
           },
           "required": [
-            "action",
             "space_id",
             "user_name"
           ],

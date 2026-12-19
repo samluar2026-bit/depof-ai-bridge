@@ -12,6 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
+import { Route as ApiTestWebProxyRouteImport } from './routes/api/test-web/proxy'
+import { Route as ApiTestWebRenderRouteImport } from './routes/api/test-web/render'
+import { Route as ApiTestWebDependencyNameRouteImport } from './routes/api/test-web/dependency/$name'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -29,35 +32,82 @@ const Char91DotwellKnownChar93OauthProtectedResourceRoute =
     path: '/.well-known/oauth-protected-resource',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiTestWebProxyRoute = ApiTestWebProxyRouteImport.update({
+  id: '/api/test-web/proxy',
+  path: '/api/test-web/proxy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTestWebRenderRoute = ApiTestWebRenderRouteImport.update({
+  id: '/api/test-web/render',
+  path: '/api/test-web/render',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTestWebDependencyNameRoute =
+  ApiTestWebDependencyNameRouteImport.update({
+    id: '/api/test-web/dependency/$name',
+    path: '/api/test-web/dependency/$name',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/test-web/proxy': typeof ApiTestWebProxyRoute
+  '/api/test-web/render': typeof ApiTestWebRenderRoute
+  '/api/test-web/dependency/$name': typeof ApiTestWebDependencyNameRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/test-web/proxy': typeof ApiTestWebProxyRoute
+  '/api/test-web/render': typeof ApiTestWebRenderRoute
+  '/api/test-web/dependency/$name': typeof ApiTestWebDependencyNameRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/test-web/proxy': typeof ApiTestWebProxyRoute
+  '/api/test-web/render': typeof ApiTestWebRenderRoute
+  '/api/test-web/dependency/$name': typeof ApiTestWebDependencyNameRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/mcp' | '/.well-known/oauth-protected-resource'
+  fullPaths:
+    | '/'
+    | '/mcp'
+    | '/.well-known/oauth-protected-resource'
+    | '/api/test-web/proxy'
+    | '/api/test-web/render'
+    | '/api/test-web/dependency/$name'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/mcp' | '/.well-known/oauth-protected-resource'
-  id: '__root__' | '/' | '/mcp' | '/.well-known/oauth-protected-resource'
+  to:
+    | '/'
+    | '/mcp'
+    | '/.well-known/oauth-protected-resource'
+    | '/api/test-web/proxy'
+    | '/api/test-web/render'
+    | '/api/test-web/dependency/$name'
+  id:
+    | '__root__'
+    | '/'
+    | '/mcp'
+    | '/.well-known/oauth-protected-resource'
+    | '/api/test-web/proxy'
+    | '/api/test-web/render'
+    | '/api/test-web/dependency/$name'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   McpRoute: typeof McpRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ApiTestWebProxyRoute: typeof ApiTestWebProxyRoute
+  ApiTestWebRenderRoute: typeof ApiTestWebRenderRoute
+  ApiTestWebDependencyNameRoute: typeof ApiTestWebDependencyNameRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -83,6 +133,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/test-web/proxy': {
+      id: '/api/test-web/proxy'
+      path: '/api/test-web/proxy'
+      fullPath: '/api/test-web/proxy'
+      preLoaderRoute: typeof ApiTestWebProxyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/test-web/render': {
+      id: '/api/test-web/render'
+      path: '/api/test-web/render'
+      fullPath: '/api/test-web/render'
+      preLoaderRoute: typeof ApiTestWebRenderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/test-web/dependency/$name': {
+      id: '/api/test-web/dependency/$name'
+      path: '/api/test-web/dependency/$name'
+      fullPath: '/api/test-web/dependency/$name'
+      preLoaderRoute: typeof ApiTestWebDependencyNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -91,6 +162,9 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ApiTestWebProxyRoute: ApiTestWebProxyRoute,
+  ApiTestWebRenderRoute: ApiTestWebRenderRoute,
+  ApiTestWebDependencyNameRoute: ApiTestWebDependencyNameRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

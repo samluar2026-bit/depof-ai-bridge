@@ -1,8 +1,8 @@
 import { defineApp } from '@lovable.dev/mcp-js';
 
-// Live view for test_web. Plain HTML + JS that speaks the MCP Apps postMessage
-// protocol directly (ui/initialize, tool-result, update-model-context), so it
-// needs no extra build step or dependency.
+// Live view for test_web: shows the real page (same render the cloud browser used),
+// replaying the session's actions on screen. When the cloud browser could not run,
+// the real result from this view is sent to the AI.
 const html = String.raw`<!doctype html>
 <html lang="es">
 <head>
@@ -11,156 +11,75 @@ const html = String.raw`<!doctype html>
 <title>Depof test_web</title>
 <style>
   html,body{margin:0;padding:0;background:#0b1220;color:#e6edf3;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-  #dtw-ui{position:relative;z-index:2147483000}
-  #dtw-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #1f2a3d;font-size:12px}
-  #dtw-logo{color:#39ff88;font-weight:700}
-  .dtw-pill{border:1px solid #1f2a3d;border-radius:999px;padding:2px 8px;color:#9fb0c7}
-  .dtw-live{color:#39ff88;border-color:#39ff8855}
-  .dtw-wait{color:#ffd166;border-color:#ffd16655}
-  #dtw-wrap{position:relative;height:460px;background:#fff}
-  #dtw-frame{width:100%;height:100%;border:0;display:block;background:#fff}
-  #dtw-stage{position:relative;height:100%;overflow:auto;background:#fff;color:#111}
-  #dtw-lock{position:absolute;inset:0;display:none;align-items:flex-start;justify-content:flex-end;padding:10px;background:rgba(11,18,32,.18);cursor:not-allowed;z-index:2147483001}
-  #dtw-lock span{background:#0b1220;color:#ffd166;border:1px solid #ffd16655;border-radius:8px;padding:6px 10px;font-size:12px}
-  #dtw-log{margin:0;padding:8px 10px;font-size:12px;max-height:130px;overflow:auto;border-top:1px solid #1f2a3d}
-  #dtw-log div{padding:1px 0}
-  .ok{color:#39ff88}.bad{color:#ff6b6b}.info{color:#58a6ff}
+  #bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #1f2a3d;font-size:12px}
+  #logo{color:#39ff88;font-weight:700}
+  .pill{border:1px solid #1f2a3d;border-radius:999px;padding:2px 8px;color:#9fb0c7}
+  .live{color:#39ff88;border-color:#39ff8855}.wait{color:#ffd166;border-color:#ffd16655}.bad{color:#ff6b6b}
+  #wrap{position:relative;height:520px;background:#fff}
+  #frame{width:100%;height:100%;border:0;display:block;background:#fff}
+  #log{margin:0;padding:8px 10px;font-size:12px;max-height:150px;overflow:auto;border-top:1px solid #1f2a3d}
+  #log div{padding:1px 0}.ok{color:#39ff88}.info{color:#58a6ff}
 </style>
 </head>
 <body>
-<div id="dtw-ui">
-  <div id="dtw-bar"><span id="dtw-logo">depof · test_web</span><span id="dtw-name" class="dtw-pill">cargando…</span><span id="dtw-state" class="dtw-pill">esperando</span><span id="dtw-fps" class="dtw-pill">0 fps</span></div>
-</div>
-<div id="dtw-wrap"><div id="dtw-lock"><span id="dtw-lock-text">depof slep</span></div></div>
-<div id="dtw-log"><div class="info">Esperando la página del espacio…</div></div>
+<div id="bar"><span id="logo">depof · test_web</span><span id="name" class="pill">cargando…</span><span id="state" class="pill wait">esperando</span></div>
+<div id="wrap"></div>
+<div id="log"><div class="info">Esperando la web del espacio…</div></div>
 <script>
 (function(){
-  var nextId = 1, pending = {}, started = false, liveTimer = null, lastSnap = '', lastPush = 0, frames = 0, fpsTimer = null;
-  var wrap = document.getElementById('dtw-wrap'), lock = document.getElementById('dtw-lock'), lockText = document.getElementById('dtw-lock-text');
-  var logBox = document.getElementById('dtw-log'), stateEl = document.getElementById('dtw-state'), fpsEl = document.getElementById('dtw-fps');
-  var pageDoc = null, mode = 'frame';
-
-  function post(msg){ try { window.parent.postMessage(msg, '*'); } catch (e) {} }
-  function request(method, params){
-    var id = nextId++; post({ jsonrpc: '2.0', id: id, method: method, params: params || {} });
-    return new Promise(function(resolve, reject){
-      pending[id] = { resolve: resolve, reject: reject };
-      setTimeout(function(){ if (pending[id]) { delete pending[id]; reject(new Error('timeout')); } }, 15000);
-    });
-  }
+  var nextId = 1, pending = {}, meta = null, frame = null, sentFallback = false;
+  var wrap = document.getElementById('wrap'), logBox = document.getElementById('log'), stateEl = document.getElementById('state');
+  function post(m){ try { window.parent.postMessage(m, '*'); } catch (e) {} }
+  function request(method, params){ var id = nextId++; post({ jsonrpc: '2.0', id: id, method: method, params: params || {} }); return new Promise(function(res, rej){ pending[id] = { res: res, rej: rej }; setTimeout(function(){ if (pending[id]) { delete pending[id]; rej(new Error('timeout')); } }, 20000); }); }
   function notify(method, params){ post({ jsonrpc: '2.0', method: method, params: params || {} }); }
-  function log(text, cls){ var d = document.createElement('div'); d.className = cls || ''; d.textContent = text; logBox.appendChild(d); logBox.scrollTop = logBox.scrollHeight; }
-  function setState(text, cls){ stateEl.textContent = text; stateEl.className = 'dtw-pill ' + (cls || ''); }
-  function sizeChanged(){ notify('ui/notifications/size-changed', { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }); }
-  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function log(t, c){ var d = document.createElement('div'); d.className = c || ''; d.textContent = t; logBox.appendChild(d); logBox.scrollTop = logBox.scrollHeight; }
+  function setState(t, c){ stateEl.textContent = t; stateEl.className = 'pill ' + (c || ''); }
+  function size(){ notify('ui/notifications/size-changed', { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }); }
 
-  window.addEventListener('message', function(event){
-    if (event.source !== window.parent) return;
-    var m = event.data; if (!m || m.jsonrpc !== '2.0') return;
-    if (m.id != null && !m.method) { var p = pending[m.id]; if (p) { delete pending[m.id]; if (m.error) p.reject(new Error(m.error.message || 'error')); else p.resolve(m.result); } return; }
-    if (m.method === 'ui/notifications/tool-result') { onResult(m.params || {}); return; }
-    if (m.method === 'ui/resource-teardown') { stopLive(); if (m.id != null) post({ jsonrpc: '2.0', id: m.id, result: {} }); return; }
-    if (m.method === 'ping' && m.id != null) { post({ jsonrpc: '2.0', id: m.id, result: {} }); }
+  window.addEventListener('message', function(e){
+    var m = e.data;
+    if (frame && e.source === frame.contentWindow && m && typeof m.type === 'string') return onPage(m);
+    if (e.source !== window.parent || !m || m.jsonrpc !== '2.0') return;
+    if (m.id != null && !m.method) { var p = pending[m.id]; if (p) { delete pending[m.id]; m.error ? p.rej(new Error(m.error.message || 'error')) : p.res(m.result); } return; }
+    if (m.method === 'ui/notifications/tool-result') return onResult(m.params || {});
+    if (m.method === 'ui/resource-teardown' && m.id != null) return post({ jsonrpc: '2.0', id: m.id, result: {} });
+    if (m.method === 'ping' && m.id != null) post({ jsonrpc: '2.0', id: m.id, result: {} });
   });
 
-  function textOf(el){ return ((el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || '') + '').replace(/\s+/g, ' ').trim(); }
-  function clickables(doc){
-    var list = doc.querySelectorAll('button, a, [role=button], input[type=button], input[type=submit], input[type=reset], [onclick], summary, label');
-    var out = [];
-    for (var i = 0; i < list.length; i++) { var el = list[i]; if (el.closest && (el.closest('#dtw-ui') || el.closest('#dtw-log'))) continue; out.push(el); }
-    return out;
-  }
-  function snapshot(){
-    var doc = pageDoc; if (!doc || !doc.body) return null;
-    var body = mode === 'frame' ? doc.body : document.getElementById('dtw-stage');
-    var els = clickables(doc).map(textOf).filter(Boolean);
-    var fields = Array.prototype.slice.call(doc.querySelectorAll('input:not([type=button]):not([type=submit]):not([type=hidden]), textarea, select')).map(function(el){ return (el.name || el.id || el.placeholder || el.type || 'campo') + '=' + (el.value || ''); });
-    return { titulo: doc.title || '', texto: ((body && body.innerText) || '').replace(/\s+/g, ' ').trim().slice(0, 3000), botones: els.slice(0, 60), campos: fields.slice(0, 40) };
-  }
-  function pushContext(force){
-    var s = snapshot(); if (!s) return;
-    var key = JSON.stringify(s); var now = Date.now();
-    if (!force && (key === lastSnap || now - lastPush < 200)) return;
-    lastSnap = key; lastPush = now;
-    request('ui/update-model-context', { content: [{ type: 'text', text: 'Estado actual de la web (test_web, en vivo): ' + key }], structuredContent: { depof_test_web: s } }).catch(function(){});
-  }
-  function startFps(){ if (fpsTimer) return; fpsTimer = setInterval(function(){ fpsEl.textContent = frames + ' fps'; frames = 0; }, 1000); }
-  function startLive(){
-    if (liveTimer) return;
-    fpsEl.className = 'dtw-pill dtw-live'; startFps();
-    liveTimer = setInterval(function(){ frames++; pushContext(false); }, 200);
-  }
-  function stopLive(){ if (liveTimer) clearInterval(liveTimer); liveTimer = null; if (fpsTimer) clearInterval(fpsTimer); fpsTimer = null; }
-
-  function mountFrame(html){
-    return new Promise(function(resolve){
-      var f = document.createElement('iframe'); f.id = 'dtw-frame';
-      f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups');
-      var done = false;
-      function finish(ok){ if (done) return; done = true; resolve(ok ? f : null); }
-      f.onload = function(){ try { var d = f.contentDocument; finish(!!(d && d.body && d.documentElement.innerHTML.length > 0)); } catch (e) { finish(false); } };
-      f.srcdoc = html; wrap.insertBefore(f, lock);
-      setTimeout(function(){ finish(false); }, 2500);
-    });
-  }
-  function mountInline(html){
-    var old = document.getElementById('dtw-frame'); if (old) old.remove();
-    var stage = document.createElement('div'); stage.id = 'dtw-stage'; wrap.insertBefore(stage, lock);
-    var parsed = new DOMParser().parseFromString(html, 'text/html');
-    var heads = parsed.head ? parsed.head.querySelectorAll('style, link[rel=stylesheet]') : [];
-    for (var i = 0; i < heads.length; i++) stage.appendChild(heads[i].cloneNode(true));
-    var scripts = [];
-    Array.prototype.forEach.call(parsed.querySelectorAll('script'), function(s){ scripts.push(s); s.parentNode.removeChild(s); });
-    var bodyNodes = parsed.body ? parsed.body.childNodes : [];
-    for (var j = 0; j < bodyNodes.length; j++) stage.appendChild(document.importNode(bodyNodes[j], true));
-    var addEvt = document.addEventListener.bind(document), addWin = window.addEventListener.bind(window);
-    document.addEventListener = function(t, fn, o){ if (t === 'DOMContentLoaded') { setTimeout(function(){ fn.call(document, new Event(t)); }, 0); return; } return addEvt(t, fn, o); };
-    window.addEventListener = function(t, fn, o){ if (t === 'load') { setTimeout(function(){ fn.call(window, new Event(t)); }, 0); return; } return addWin(t, fn, o); };
-    scripts.forEach(function(s){ var n = document.createElement('script'); for (var k = 0; k < s.attributes.length; k++) n.setAttribute(s.attributes[k].name, s.attributes[k].value); n.textContent = s.textContent; stage.appendChild(n); });
-    setTimeout(function(){ document.addEventListener = addEvt; window.addEventListener = addWin; }, 1500);
-    mode = 'inline'; pageDoc = document;
+  function onResult(result){
+    var d = result && result._meta && result._meta.depof_test_web;
+    if (!d || !d.live_url) { setState('sin web', 'bad'); log('Esta respuesta no trae una web para mostrar.', 'bad'); return; }
+    meta = d; sentFallback = false;
+    document.getElementById('name').textContent = d.space_name || 'espacio';
+    setState('ejecutando', 'wait');
+    log(d.cloud ? 'El navegador en la nube ya probó la web; aquí se repite en vivo.' : 'El navegador en la nube no respondió: esta vista ejecuta la web y enviará el resultado real a la IA.', 'info');
+    if (frame) frame.remove();
+    frame = document.createElement('iframe'); frame.id = 'frame';
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups');
+    frame.setAttribute('allow', 'clipboard-read; clipboard-write');
+    frame.src = d.live_url; wrap.appendChild(frame); size();
   }
 
-  function findTarget(target){
-    var t = target.toLocaleLowerCase('es'); var els = clickables(pageDoc);
-    var exact = null, starts = null, contains = null;
-    for (var i = 0; i < els.length; i++) { var l = textOf(els[i]).toLocaleLowerCase('es'); if (!l) continue; if (l === t && !exact) exact = els[i]; else if (l.indexOf(t) === 0 && !starts) starts = els[i]; else if (l.indexOf(t) >= 0 && !contains) contains = els[i]; }
-    return exact || starts || contains;
-  }
-  async function runCommand(c, isLast){
-    if (c.cmd === 'toque') {
-      var el = findTarget(c.target);
-      if (!el) { log('depof toque ' + c.target + ' → fallo no server (no está en la web)', 'bad'); return false; }
-      try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
-      el.click(); log('depof toque ' + c.target + ' → ok server', 'ok'); await sleep(250); return true;
+  function onPage(m){
+    if (m.type === 'depof-test-web:step' && m.step) {
+      var s = m.step; if (meta && s.n <= meta.previous) return;
+      log((s.ok ? '✓ ' : '✗ ') + s.accion + ': ' + s.detalle, s.ok ? 'ok' : 'bad');
     }
-    if (c.cmd === 'slep') {
-      lock.style.display = 'flex'; setState('bloqueada (slep)', 'dtw-wait'); startFps();
-      var end = Date.now() + c.seconds * 1000;
-      while (Date.now() < end) { frames++; lockText.textContent = 'depof slep · ' + Math.ceil((end - Date.now()) / 1000) + ' s · mirando en vivo'; await sleep(200); }
-      lock.style.display = 'none'; setState('lista', 'dtw-live'); log('depof slep ' + c.seconds + ' → ok server', 'ok'); return true;
+    if (m.type === 'depof-test-web:done' && m.result) {
+      var r = m.result, mine = (r.acciones || []).slice(meta ? meta.previous : 0);
+      var ok = mine.every(function(a){ return a.ok; });
+      setState(ok ? 'listo' : 'con fallos', ok ? 'live' : 'bad');
+      (r.consola || []).filter(function(c){ return c.nivel === 'error'; }).slice(-3).forEach(function(c){ log('consola: ' + c.texto, 'bad'); });
+      var summary = { resultado: ok ? 'ok' : 'fallo', fuente: 'vista en vivo de test_web', acciones: mine, estado: r.estado, errores_consola: (r.consola || []).filter(function(c){ return c.nivel === 'error'; }), red: r.red, dialogos: r.dialogos };
+      var text = 'Resultado real de test_web (' + (meta && meta.space_name || 'espacio') + '): ' + JSON.stringify(summary).slice(0, 12000);
+      request('ui/update-model-context', { content: [{ type: 'text', text: text }], structuredContent: { depof_test_web: summary } }).catch(function(){});
+      if (meta && !meta.cloud && !sentFallback) { sentFallback = true; request('ui/message', { role: 'user', content: [{ type: 'text', text: text }] }).catch(function(){}); }
+      size();
     }
-    if (c.cmd === 'tiempo') { startLive(); setState('en vivo 5 fps', 'dtw-live'); log('depof tiempo → ok server (vista en vivo a 5 fps)', 'ok'); return true; }
-    log('Comando no fijo → fallo no server', 'bad'); return false;
   }
 
-  async function onResult(result){
-    if (started) return; started = true;
-    var data = (result && result._meta && result._meta.depof_test_web) || null;
-    if (!data || !data.html) { log('Esta respuesta no trae página para mostrar.', 'bad'); setState('sin página', 'dtw-wait'); sizeChanged(); return; }
-    document.getElementById('dtw-name').textContent = data.space_name || 'espacio';
-    var frame = await mountFrame(data.html);
-    if (frame) { pageDoc = frame.contentDocument; mode = 'frame'; } else { mountInline(data.html); log('Vista sin marco interno (el cliente bloquea iframes).', 'info'); }
-    setState('lista', 'dtw-live'); sizeChanged();
-    await sleep(400);
-    var cmds = data.commands || [];
-    if (cmds.length) log('Reproduciendo ' + cmds.length + ' comando(s) de la sesión…', 'info'); else log('Web cargada → ok server. Comandos: depof toque <texto>, depof slep <seg>, depof tiempo', 'ok');
-    for (var i = 0; i < cmds.length; i++) await runCommand(cmds[i], i === cmds.length - 1);
-    pushContext(true); sizeChanged();
-  }
-
-  request('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'depof-test-web', version: '1.0.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } })
-    .then(function(){ notify('ui/notifications/initialized', {}); sizeChanged(); })
+  request('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'depof-test-web', version: '2.0.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } })
+    .then(function(){ notify('ui/notifications/initialized', {}); size(); })
     .catch(function(){ notify('ui/notifications/initialized', {}); });
 })();
 </script>
@@ -170,13 +89,8 @@ const html = String.raw`<!doctype html>
 export const testWebApp = defineApp({
   name: 'test-web',
   title: 'Probar una web (depof)',
-  description: 'Vista en vivo de la web de un espacio de depof, controlada con los comandos fijos de test_web.',
+  description: 'Vista en vivo de la web de un espacio de depof ejecutándose de verdad, con las acciones de test_web.',
   html,
   prefersBorder: true,
-  csp: {
-    resourceDomains: [
-      'https://cdn.jsdelivr.net', 'https://unpkg.com', 'https://cdnjs.cloudflare.com', 'https://esm.sh', 'https://cdn.tailwindcss.com',
-      'https://fonts.googleapis.com', 'https://fonts.gstatic.com', 'https://images.unsplash.com', 'https://depof.lovable.app',
-    ],
-  },
+  csp: { frameDomains: ['https://depofmcp.lovable.app'] },
 });
