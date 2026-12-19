@@ -231,14 +231,14 @@ const IMAGE_MIME_EXTENSIONS = {
 export async function attachImageAssetFromPublicUpload(spaceId: string, fileName: string, mimeType: string, imageBase64: string, altText = 'Imagen') {
   await getSpace(spaceId);
   const mime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'image/svg+xml']).parse(mimeType);
-  const encoded = z.string().min(4).max(7_000_000).parse(imageBase64).replace(/\\s/g, '');
+  const encoded = z.string().min(4).max(7_000_000).parse(imageBase64).replace(/\s/g, '');
   if (encoded.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new Error('La imagen no tiene una codificación válida.');
   const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
   const byteLength = encoded.length / 4 * 3 - padding;
   if (byteLength > 5 * 1024 * 1024) throw new Error('La imagen supera el límite de 5 MB.');
   const ext = IMAGE_MIME_EXTENSIONS[mime];
-  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\\\/]/).pop() ?? 'imagen';
-  const stem = originalName.replace(/\\.[^.]*$/, '').replace(/[^\\p{L}\\p{N}._-]+/gu, '-').replace(/^\\.+|\\.+$/g, '').slice(0, 130) || 'imagen';
+  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\/]/).pop() ?? 'imagen';
+  const stem = originalName.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^\.+|\.+$/g, '').slice(0, 130) || 'imagen';
   const existing = await supabaseAnon().from('files').select('path').eq('space_id', spaceId).like('path', 'public/assets/%').limit(2000);
   if (existing.error) throw new Error('No se pudieron comprobar los nombres de las imágenes.');
   const known = new Set(z.array(z.object({ path: z.string() })).parse(existing.data).map(row => row.path));
