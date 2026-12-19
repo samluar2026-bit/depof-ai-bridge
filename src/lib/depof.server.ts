@@ -333,13 +333,13 @@ export async function attachAudioAsset(spaceId: string, userName: string, fileNa
   }
 
   const mime = z.enum(['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4']).parse(mimeType);
-  const encoded = z.string().min(4).max(70_000_000).parse(audioBase64).replace(/\\s/g, '');
+  const encoded = z.string().min(4).max(70_000_000).parse(audioBase64).replace(/\s/g, '');
   if (encoded.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
     throw new Error('El audio debe enviarse como base64 válido, sin prefijo data:.');
   }
   const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
   const byteLength = encoded.length / 4 * 3 - padding;
-  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\\\/]/).pop() ?? 'audio';
+  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\/]/).pop() ?? 'audio';
   const extension = originalName.split('.').pop()?.toLowerCase() ?? '';
   const expectedMime = extension === 'mp3' ? 'audio/mpeg'
     : extension === 'wav' ? 'audio/wav'
@@ -349,7 +349,7 @@ export async function attachAudioAsset(spaceId: string, userName: string, fileNa
   if (!expectedMime) throw new Error('Formato no admitido. Usa MP3, WAV, OGG o M4A.');
   if (expectedMime !== mime) throw new Error('El tipo MIME no coincide con la extensión del archivo.');
 
-  const stem = originalName.replace(/\\.[^.]*$/, '').replace(/[^\\p{L}\\p{N}._-]+/gu, '-').replace(/^\\.+|\\.+$/g, '').slice(0, 130) || 'audio';
+  const stem = originalName.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^\.+|\.+$/g, '').slice(0, 130) || 'audio';
   const knownResult = await supabaseAnon().from('files').select('path').eq('space_id', spaceId).like('path', 'public/assets/%').limit(2000);
   if (knownResult.error) throw new Error('No se pudieron comprobar los nombres de los audios existentes.');
   const known = new Set(z.array(z.object({ path: z.string() })).parse(knownResult.data).map(row => row.path));
