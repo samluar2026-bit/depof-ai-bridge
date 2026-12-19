@@ -316,3 +316,73 @@ export async function attachImageAsset(spaceId: string, userName: string, fileNa
     message: 'Imagen guardada. Para colocarla en el sitio, lee el archivo de destino y usa edit_file para insertar el fragmento en la sección que pidió el usuario.',
   };
 }
+
+const AUDIO_MIME_EXTENSIONS = {
+  'audio/mpeg': 'mp3',
+  'audio/wav': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+} as const;
+
+export async function attachAudioAsset(spaceId: string, userName: string, fileName: string, mimeType: string, audioBase64: string) {
+  await getSpace(spaceId);
+  const cleanUserName = z.string().trim().min(1).max(80).parse(userName);
+  const roles = await getSpaceRoles([spaceId], cleanUserName);
+  if (!roles[spaceId] || roles[spaceId] === 'visitor') {
+    throw new Error('Solo el dueño del espacio o un colaborador aprobado puede adjuntar audio.');
+  }
+
+  const mime = z.enum(['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4']).parse(mimeType);
+  const encoded = z.string().min(4).max(70_000_000).parse(audioBase64).replace(/\\s/g, '');
+  if (encoded.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+    throw new Error('El audio debe enviarse como base64 válido, sin prefijo data:.');
+  }
+  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+  const byteLength = encoded.length / 4 * 3 - padding;
+  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\\\/]/).pop() ?? 'audio';
+  const extension = originalName.split('.').pop()?.toLowerCase() ?? '';
+  const expectedMime = extension === 'mp3' ? 'audio/mpeg'
+    : extension === 'wav' ? 'audio/wav'
+    : extension === 'ogg' ? 'audio/ogg'
+    : extension === 'm4a' ? 'audio/mp4'
+    : null;
+  if (!expectedMime) throw new Error('Formato no admitido. Usa MP3, WAV, OGG o M4A.');
+  if (expectedMime !== mime) throw new Error('El tipo MIME no coincide con la extensión del archivo.');
+
+  const stem = originalName.replace(/\\.[^.]*$/, '').replace(/[^\\p{L}\\p{N}._-]+/gu, '-').replace(/^\\.+|\\.+$/g, '').slice(0, 130) || 'audio';
+  const knownResult = await supabaseAnon().from('files').select('path').eq('space_id', spaceId).like('path', 'public/assets/%').limit(2000);
+  if (knownResult.error) throw new Error('No se pudieron comprobar los nombres de los audios existentes.');
+  const known = new Set(z.array(z.object({ path: z.string() })).parse(knownResult.data).map(row => row.path));
+  let safeName = `${stem}.${extension}`;
+  let path = `public/assets/${safeName}`;
+  for (let copy = 1; known.has(path); copy++) {
+    safeName = `${stem} (copia ${copy}).${extension}`;
+    path = `public/assets/${safeName}`;
+  }
+
+  const folders: { space_id: string; path: string; is_folder: boolean; content: string; version_initialized: boolean }[] = [];
+  for (const folderPath of ['public', 'public/assets']) {
+    if (!(await findEntry(spaceId, folderPath))) {
+      folders.push({ space_id: spaceId, path: folderPath, is_folder: true, content: '', version_initialized: false });
+    }
+  }
+  const content = `data:${mime};base64,${encoded}`;
+  const { error } = await supabaseAnon().from('files').insert([
+    ...folders,
+    { space_id: spaceId, path, is_folder: false, content, version_initialized: true },
+  ]);
+  if (error) throw new Error(error.code === '23505' ? 'Ya existe un audio con ese nombre. Repite la operación para generar una copia.' : 'No se pudo guardar el audio en el espacio.');
+
+  const src = `/assets/${safeName}`;
+  return {
+    space_id: spaceId,
+    path,
+    src,
+    mime_type: mime,
+    size_bytes: byteLength,
+    html_snippet: `<audio controls src="${src}"></audio>`,
+    jsx_snippet: `<audio controls src="${src}"></audio>`,
+    message: 'Audio guardado. Para colocarlo en el sitio, lee el archivo de destino y usa edit_file para insertar el fragmento en la sección que pidió el usuario.',
+  };
+}
+
