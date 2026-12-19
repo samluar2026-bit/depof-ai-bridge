@@ -223,6 +223,38 @@ const IMAGE_MIME_EXTENSIONS = {
   'image/svg+xml': 'svg',
 } as const;
 
+
+/**
+ * Temporary public image upload. Anyone holding the space UUID can upload.
+ * This intentionally does not verify owner/collaborator identity.
+ */
+export async function attachImageAssetFromPublicUpload(spaceId: string, fileName: string, mimeType: string, imageBase64: string, altText = 'Imagen') {
+  await getSpace(spaceId);
+  const mime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'image/svg+xml']).parse(mimeType);
+  const encoded = z.string().min(4).max(7_000_000).parse(imageBase64).replace(/\\s/g, '');
+  if (encoded.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new Error('La imagen no tiene una codificación válida.');
+  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+  const byteLength = encoded.length / 4 * 3 - padding;
+  if (byteLength > 5 * 1024 * 1024) throw new Error('La imagen supera el límite de 5 MB.');
+  const ext = IMAGE_MIME_EXTENSIONS[mime];
+  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\\\/]/).pop() ?? 'imagen';
+  const stem = originalName.replace(/\\.[^.]*$/, '').replace(/[^\\p{L}\\p{N}._-]+/gu, '-').replace(/^\\.+|\\.+$/g, '').slice(0, 130) || 'imagen';
+  const existing = await supabaseAnon().from('files').select('path').eq('space_id', spaceId).like('path', 'public/assets/%').limit(2000);
+  if (existing.error) throw new Error('No se pudieron comprobar los nombres de las imágenes.');
+  const known = new Set(z.array(z.object({ path: z.string() })).parse(existing.data).map(row => row.path));
+  let safeName = `${stem}.${ext}`;
+  let path = `public/assets/${safeName}`;
+  for (let copy = 1; known.has(path); copy++) { safeName = `${stem} (copia ${copy}).${ext}`; path = `public/assets/${safeName}`; }
+  const folders: { space_id: string; path: string; is_folder: boolean; content: string; version_initialized: boolean }[] = [];
+  for (const folderPath of ['public', 'public/assets']) if (!(await findEntry(spaceId, folderPath))) folders.push({ space_id: spaceId, path: folderPath, is_folder: true, content: '', version_initialized: false });
+  const { error } = await supabaseAnon().from('files').insert([...folders, { space_id: spaceId, path, is_folder: false, content: `data:${mime};base64,${encoded}`, version_initialized: true }]);
+  if (error) throw new Error(error.code === '23505' ? 'Ya existe una imagen con ese nombre. Inténtalo otra vez.' : 'No se pudo guardar la imagen.');
+  const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const src = `/assets/${safeName}`;
+  const alt = escapeHtml(z.string().max(300).parse(altText));
+  return { space_id: spaceId, path, src, mime_type: mime, size_bytes: byteLength, html_snippet: `<img src="${src}" alt="${alt}">`, jsx_snippet: `<img src="${src}" alt="${alt}" />`, security: 'Carga temporal pública e insegura: cualquiera con el enlace puede subir archivos a este espacio.' };
+}
+
 export async function attachImageAsset(spaceId: string, userName: string, fileName: string, mimeType: string, imageBase64: string, altText = 'Imagen') {
   await getSpace(spaceId);
   const cleanUserName = z.string().trim().min(1).max(80).parse(userName);
