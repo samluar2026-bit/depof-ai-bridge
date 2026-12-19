@@ -1,8 +1,7 @@
 import { defineApp } from '@lovable.dev/mcp-js';
 
-// Live view for test_web: shows the real page (same render the cloud browser used),
-// replaying the session's actions on screen. When the cloud browser could not run,
-// the real result from this view is sent to the AI.
+// Live view for test_web: executes the page and its actions in the user's browser.
+// The real result from this view is sent back to the AI.
 const html = String.raw`<!doctype html>
 <html lang="es">
 <head>
@@ -52,7 +51,7 @@ const html = String.raw`<!doctype html>
     meta = d; sentFallback = false;
     document.getElementById('name').textContent = d.space_name || 'espacio';
     setState('ejecutando', 'wait');
-    log(d.cloud ? 'El navegador en la nube ya probó la web; aquí se repite en vivo.' : 'El navegador en la nube no respondió: esta vista ejecuta la web y enviará el resultado real a la IA.', 'info');
+    log('La web se ejecuta en este navegador. El resultado real se enviará a la IA.', 'info');
     if (frame) frame.remove();
     frame = document.createElement('iframe'); frame.id = 'frame';
     frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups');
