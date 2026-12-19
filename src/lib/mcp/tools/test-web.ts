@@ -13,15 +13,6 @@ const MAX_SESSION_WAIT_MS = 20000;
 type Block = { type: 'text'; text: string };
 const fail = (motivo: string, extra: Record<string, unknown> = {}) => ({ content: [{ type: 'text' as const, text: JSON.stringify({ resultado: 'fallo', motivo, ...extra }) }] });
 
-interface PageResult {
-  acciones?: { ok?: boolean }[];
-  estado?: unknown;
-  consola?: { nivel?: string }[];
-  red?: unknown[];
-  dialogos?: unknown[];
-  error?: string;
-}
-
 export default defineTool({
   name: 'test_web',
   title: 'Probar una web',
@@ -60,7 +51,7 @@ export default defineTool({
       const token = encodeSession({ v: 2, space_id, actions: all });
       const renderUrl = `${TEST_WEB_ORIGIN}/api/test-web/render?s=${token}`;
       await ctx.progress({ progress: 0, total: 1, message: 'Preparando la prueba en tu navegador…' }).catch(() => {});
-      const meta = { depof_test_web: { live_url: `${renderUrl}&live=1`, space_name: space.name, cloud: false, previous: previous.length } };
+      const meta = { depof_test_web: { live_url: `${renderUrl}&live=1`, space_name: space.name, local: true, previous: previous.length } };
       const content: Block[] = [{
         type: 'text',
         text: JSON.stringify({
