@@ -232,7 +232,7 @@ export async function attachImageAsset(spaceId: string, userName: string, fileNa
   }
 
   const mime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'image/svg+xml']).parse(mimeType);
-  const encoded = z.string().min(4).max(7_000_000).parse(imageBase64).replace(/\\s/g, '');
+  const encoded = z.string().min(4).max(7_000_000).parse(imageBase64).replace(/\s/g, '');
   if (encoded.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
     throw new Error('La imagen debe enviarse como base64 válido, sin prefijo data:.');
   }
@@ -242,17 +242,17 @@ export async function attachImageAsset(spaceId: string, userName: string, fileNa
 
   const ext = IMAGE_MIME_EXTENSIONS[mime];
   const originalName = fileName.normalize('NFKC').split(/[\\/]/).pop() ?? 'imagen';
-  const withoutExtension = originalName.replace(/\\.[^.]*$/, '');
-  const safeStem = withoutExtension.replace(/[^\\p{L}\\p{N}._-]+/gu, '-').replace(/^\\.+|\\.+$/g, '').slice(0, 130) || 'imagen';
+  const withoutExtension = originalName.replace(/\.[^.]*$/, '');
+  const safeStem = withoutExtension.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^\.+|\.+$/g, '').slice(0, 130) || 'imagen';
   const knownResult = await supabaseAnon().from('files').select('path').eq('space_id', spaceId).like('path', 'public/assets/%').limit(2000);
   if (knownResult.error) throw new Error('No se pudieron comprobar los nombres de las imágenes existentes.');
   const known = new Set(z.array(z.object({ path: z.string() })).parse(knownResult.data).map(row => row.path));
-  let safeName = `${safeStem}.${ext}`;
-  let path = `public/assets/${safeName}`;
+  let safeName = \`${safeStem}.${ext}\`;
+  let path = \`public/assets/${safeName}\`;
   let copy = 1;
   while (known.has(path)) {
-    safeName = `${safeStem} (copia ${copy}).${ext}`;
-    path = `public/assets/${safeName}`;
+    safeName = \`${safeStem} (copia ${copy}).${ext}\`;
+    path = \`public/assets/${safeName}\`;
     copy++;
   }
 
@@ -262,7 +262,7 @@ export async function attachImageAsset(spaceId: string, userName: string, fileNa
       folders.push({ space_id: spaceId, path: folderPath, is_folder: true, content: '', version_initialized: false });
     }
   }
-  const content = `data:${mime};base64,${encoded}`;
+  const content = \`data:${mime};base64,${encoded}\`;
   const additions = [
     ...folders,
     { space_id: spaceId, path, is_folder: false, content, version_initialized: true },
@@ -271,7 +271,7 @@ export async function attachImageAsset(spaceId: string, userName: string, fileNa
   if (error) throw new Error(error.code === '23505' ? 'Ya existe una imagen con ese nombre. Repite la operación para generar una copia.' : 'No se pudo guardar la imagen en el espacio.');
 
   const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  const src = `/assets/${safeName}`;
+  const src = \`/assets/${safeName}\`;
   const alt = escapeHtml(z.string().max(300).parse(altText));
   return {
     space_id: spaceId,
@@ -279,8 +279,8 @@ export async function attachImageAsset(spaceId: string, userName: string, fileNa
     src,
     mime_type: mime,
     size_bytes: byteLength,
-    html_snippet: `<img src="${src}" alt="${alt}">`,
-    jsx_snippet: `<img src="${src}" alt="${alt}" />`,
+    html_snippet: \`<img src="${src}" alt="${alt}">\`,
+    jsx_snippet: \`<img src="${src}" alt="${alt}" />\`,
     message: 'Imagen guardada. Para colocarla en el sitio, lee el archivo de destino y usa edit_file para insertar el fragmento en la sección que pidió el usuario.',
   };
 }
