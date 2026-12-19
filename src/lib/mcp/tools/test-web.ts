@@ -2,7 +2,6 @@ import { defineTool, ToolError } from '@lovable.dev/mcp-js';
 import { z } from 'zod';
 import { getSpace, getSpaceRoles } from '../../depof.server';
 import { testWebApp } from '../apps/test-web-view';
-import { runInCloudBrowser } from '../../test-web-browser.server';
 import {
   MAX_ACTIONS_PER_CALL, MAX_SESSION_ACTIONS, actionProblem, actionSchema, decodeSession, describeAction,
   encodeSession, totalWaitMs, type TestWebAction,
@@ -11,7 +10,7 @@ import {
 export const TEST_WEB_ORIGIN = 'https://depofmcp.lovable.app';
 const MAX_SESSION_WAIT_MS = 20000;
 
-type Block = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
+type Block = { type: 'text'; text: string };
 const fail = (motivo: string, extra: Record<string, unknown> = {}) => ({ content: [{ type: 'text' as const, text: JSON.stringify({ resultado: 'fallo', motivo, ...extra }) }] });
 
 interface PageResult {
@@ -60,42 +59,20 @@ export default defineTool({
       const space = await getSpace(space_id);
       const token = encodeSession({ v: 2, space_id, actions: all });
       const renderUrl = `${TEST_WEB_ORIGIN}/api/test-web/render?s=${token}`;
-      await ctx.progress({ progress: 0, total: 1, message: 'Abriendo la web en un navegador real…' }).catch(() => {});
-      const run = await runInCloudBrowser(renderUrl, totalWaitMs(all));
-      await ctx.progress({ progress: 1, total: 1, message: 'Listo' }).catch(() => {});
-
-      const meta = { depof_test_web: { live_url: `${renderUrl}&live=1`, space_name: space.name, cloud: run.ok && !!run.result, previous: previous.length } };
-      const content: Block[] = [];
-      if (run.ok && run.result) {
-        const page = run.result as PageResult;
-        const mine = (page.acciones ?? []).slice(previous.length);
-        const allOk = mine.every(a => a.ok);
-        content.push({ type: 'text', text: JSON.stringify({
-          resultado: page.error ? 'fallo' : allOk ? 'ok' : 'fallo',
+      await ctx.progress({ progress: 0, total: 1, message: 'Preparando la prueba en tu navegador…' }).catch(() => {});
+      const meta = { depof_test_web: { live_url: `${renderUrl}&live=1`, space_name: space.name, cloud: false, previous: previous.length } };
+      const content: Block[] = [{
+        type: 'text',
+        text: JSON.stringify({
+          resultado: 'pendiente',
           espacio: space.name,
-          acciones: mine,
-          pasos_anteriores_repetidos: previous.length,
-          estado: page.estado,
-          errores_consola: (page.consola ?? []).filter(c => c.nivel === 'error'),
-          consola: (page.consola ?? []).slice(-15),
-          red: page.red,
-          dialogos: page.dialogos,
-          error_pagina: page.error ?? null,
-          sesion: token,
-          motor: run.engine,
-          nota: 'Cada llamada repite los pasos anteriores desde cero en un navegador limpio y luego hace las nuevas acciones. La captura adjunta es la web después de la última acción.',
-        }) });
-        if (run.screenshot) content.push({ type: 'image', data: run.screenshot.data, mimeType: run.screenshot.mimeType });
-      } else {
-        content.push({ type: 'text', text: JSON.stringify({
-          resultado: 'fallo',
-          motivo: `El navegador en la nube no pudo ejecutar la web: ${run.ok ? 'la página no terminó de cargar.' : run.error}`,
           acciones_pedidas: added.map(describeAction),
           sesion: token,
           vista_en_vivo: `${renderUrl}&live=1`,
-          nota: 'Si tu cliente muestra la vista de test_web, la web se ejecuta ahí de verdad y su resultado real llegará como contexto. Si no, vuelve a intentarlo más tarde.',
-        }) });
-      }
+          nota: 'La prueba se ejecuta en la vista de test_web del navegador del usuario. El resultado se enviará a la IA desde esa vista.',
+        }),
+      }];
+      await ctx.progress({ progress: 1, total: 1, message: 'Vista local preparada' }).catch(() => {});
       return { content, _meta: meta };
     } catch (error) {
       throw new ToolError(error instanceof Error ? error.message : 'No se pudo probar la web.');
