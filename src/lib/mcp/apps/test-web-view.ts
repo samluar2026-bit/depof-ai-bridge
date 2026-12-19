@@ -72,7 +72,7 @@ const html = String.raw`<!doctype html>
       var summary = { resultado: ok ? 'ok' : 'fallo', fuente: 'vista en vivo de test_web', acciones: mine, estado: r.estado, errores_consola: (r.consola || []).filter(function(c){ return c.nivel === 'error'; }), red: r.red, dialogos: r.dialogos };
       var text = 'Resultado real de test_web (' + (meta && meta.space_name || 'espacio') + '): ' + JSON.stringify(summary).slice(0, 12000);
       request('ui/update-model-context', { content: [{ type: 'text', text: text }], structuredContent: { depof_test_web: summary } }).catch(function(){});
-      if (meta && !meta.cloud && !sentFallback) { sentFallback = true; request('ui/message', { role: 'user', content: [{ type: 'text', text: text }] }).catch(function(){}); }
+      if (meta && meta.local && !sentFallback) { sentFallback = true; request('ui/message', { role: 'user', content: [{ type: 'text', text: text }] }).catch(function(){}); }
       size();
     }
   }
