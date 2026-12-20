@@ -19,7 +19,7 @@ export default defineTool({
       const files = await loadSpaceSources(space_id);
       const syntax = compileFiles(files);
       const nextjs = isNextProject(files) ? compileNextProject(files) : null;
-      const errors = [...syntax.errors, ...(nextjs?.errors ?? [])];
+      const errors = nextjs ? nextjs.errors : syntax.errors;
       const warnings = nextjs?.warnings ?? [];
       const report = {
         espacio_id: space_id,
