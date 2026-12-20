@@ -12,7 +12,6 @@ function getResponsiveOptimizations(files: { path: string; content: string }[]) 
   const allHtml = htmlFiles.map(f => f.content ?? '').join('\n');
   const allCss = cssFiles.map(f => f.content ?? '').join('\n');
   const allComponents = componentFiles.map(f => f.content ?? '').join('\n');
-  const allSource = [allHtml, allCss, allComponents].join('\n');
   const optimizations: string[] = [];
 
   if (htmlFiles.length && !/<meta\s+[^>]*name=["']viewport["']/i.test(allHtml)) {
