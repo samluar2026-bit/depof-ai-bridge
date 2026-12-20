@@ -16,9 +16,15 @@ describe('test_web', () => {
     expect(actionProblem({ tipo: 'tecla', texto: 'Space' })).toBeNull();
     expect(actionProblem({ tipo: 'esperar' })).toMatch(/ms/);
   });
-  it('builds React spaces with the depof preview and escapes the runner config', () => {
-    const html = buildPreview([{ path: 'App.jsx', content: 'export default function App(){ return <button>Hola</button> }' }], undefined, {});
-    expect(html).toContain('react');
+  it('keeps React imports separate when converting Lucide imports', () => {
+    const html = buildPreview([{
+      path: 'App.jsx',
+      content: "import { useState } from 'react';\\nimport { Heart } from 'lucide-react';\\nexport default function App(){ const [n] = useState(0); return <button><Heart />{n}</button> }",
+    }], undefined, {});
+    expect(html).toContain('const { Heart } = LucideReact;');
+    expect(html).not.toContain("const { useState } from 'react'");
+  });
+  it('escapes the test_web runner config', () => {
     expect(runnerScript({ actions: [{ tipo: 'escribir', objetivo: 'x', texto: '</script><b>' }], proxy: 'p', liveTarget: false })).not.toContain('</script><b>');
   });
 });
