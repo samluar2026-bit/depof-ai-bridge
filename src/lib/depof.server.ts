@@ -460,3 +460,74 @@ export async function attachAudioAsset(spaceId: string, userName: string, fileNa
   };
 }
 
+
+
+const VIDEO_MIME_EXTENSIONS = {
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/ogg': 'ogv',
+  'video/quicktime': 'mov',
+} as const;
+
+export async function attachVideoAsset(spaceId: string, userName: string, fileName: string, mimeType: string, videoBase64: string) {
+  await getSpace(spaceId);
+  const cleanUserName = z.string().trim().min(1).max(80).parse(userName);
+  const roles = await getSpaceRoles([spaceId], cleanUserName);
+  if (!roles[spaceId] || roles[spaceId] === 'visitor') {
+    throw new Error('Solo el dueño del espacio o un colaborador aprobado puede adjuntar vídeo.');
+  }
+
+  const mime = z.enum(['video/mp4', 'video/webm', 'video/ogg', 'video/quicktime']).parse(mimeType);
+  const encoded = z.string().min(4).max(70_000_000).parse(videoBase64).replace(/\s/g, '');
+  if (encoded.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+    throw new Error('El vídeo debe enviarse como base64 válido, sin prefijo data:.');
+  }
+  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+  const byteLength = encoded.length / 4 * 3 - padding;
+  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\/]/).pop() ?? 'vídeo';
+  const extension = originalName.split('.').pop()?.toLowerCase() ?? '';
+  const expectedMime = extension === 'mp4' ? 'video/mp4'
+    : extension === 'webm' ? 'video/webm'
+    : extension === 'ogv' ? 'video/ogg'
+    : extension === 'mov' ? 'video/quicktime'
+    : null;
+  if (!expectedMime) throw new Error('Formato no admitido. Usa MP4, WebM, OGV o MOV.');
+  if (expectedMime !== mime) throw new Error('El tipo MIME no coincide con la extensión del archivo.');
+
+  const stem = originalName.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^\.+|\.+$/g, '').slice(0, 130) || 'vídeo';
+  const knownResult = await supabaseAnon().from('files').select('path').eq('space_id', spaceId).like('path', 'public/assets/%').limit(2000);
+  if (knownResult.error) throw new Error('No se pudieron comprobar los nombres de los vídeos existentes.');
+  const known = new Set(z.array(z.object({ path: z.string() })).parse(knownResult.data).map(row => row.path));
+  let safeName = `${stem}.${extension}`;
+  let path = `public/assets/${safeName}`;
+  for (let copy = 1; known.has(path); copy++) {
+    safeName = `${stem} (copia ${copy}).${extension}`;
+    path = `public/assets/${safeName}`;
+  }
+
+  const folders: { space_id: string; path: string; is_folder: boolean; content: string; version_initialized: boolean }[] = [];
+  for (const folderPath of ['public', 'public/assets']) {
+    if (!(await findEntry(spaceId, folderPath))) {
+      folders.push({ space_id: spaceId, path: folderPath, is_folder: true, content: '', version_initialized: false });
+    }
+  }
+  const content = `data:${mime};base64,${encoded}`;
+  const { error } = await supabaseAnon().from('files').insert([
+    ...folders,
+    { space_id: spaceId, path, is_folder: false, content, version_initialized: true },
+  ]);
+  if (error) throw new Error(error.code === '23505' ? 'Ya existe un vídeo con ese nombre. Repite la operación para generar una copia.' : 'No se pudo guardar el vídeo en el espacio.');
+
+  const src = `/assets/${safeName}`;
+  return {
+    space_id: spaceId,
+    path,
+    src,
+    mime_type: mime,
+    size_bytes: byteLength,
+    html_snippet: `<vídeo controls src="${src}"></vídeo>`,
+    jsx_snippet: `<vídeo controls src="${src}"></vídeo>`,
+    message: 'Vídeo guardado. Para colocarlo en el sitio, lee el archivo de destino y usa edit_file para insertar el fragmento en la sección que pidió el usuario.',
+  };
+}
+
