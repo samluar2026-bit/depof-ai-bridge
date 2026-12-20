@@ -57,7 +57,7 @@ const isReact = (p: string) => /\.(jsx|tsx)$/.test(p);
 // then strip the remaining module imports so the existing shared React scope is preserved.
 function toScript(code: string) {
   return code
-    .replace(/import\s*\{([^}]*)\}\s*from\s*(['"])lucide-react\2\s*;?/g, (_match, names: string) => {
+    .replace(/import\s*\{([\s\S]*?)\}\s*from\s*(['"])lucide-react\2\s*;?/g, (_match, names: string) => {
       const bindings = names.split(",").map((name) => name.trim()).filter(Boolean).map((name) => {
         const parts = name.split(/\s+as\s+/);
         return parts.length === 2 ? `${parts[0]}: ${parts[1]}` : parts[0];
