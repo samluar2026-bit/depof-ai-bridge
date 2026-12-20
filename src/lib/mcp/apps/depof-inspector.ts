@@ -58,7 +58,7 @@ section{margin-top:14px}h2{font-size:13px;color:#b7c6d9;margin:0 0 8px}.item{whi
   }
   if(m.method==='ping'&&m.id!=null)window.parent.postMessage({jsonrpc:'2.0',id:m.id,result:{}},'*');
  });
- window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*');
+ let nextId=1; const pending={}; function request(method,params){const id=nextId++;window.parent.postMessage({jsonrpc:'2.0',id:id,method:method,params:params||{}},'*');return new Promise((resolve,reject)=>{pending[id]={resolve:resolve,reject:reject};setTimeout(()=>{if(pending[id]){delete pending[id];reject(new Error('timeout'));}},10000);});} window.addEventListener('message',function(e){const m=e.data;if(!m||m.jsonrpc!=='2.0'||m.id==null||m.method)return;const p=pending[m.id];if(!p)return;delete pending[m.id];m.error?p.reject(new Error(m.error.message||'error')):p.resolve(m.result);}); request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'depof-inspector',version:'1.0.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}}).then(()=>window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*')).catch(()=>window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*'));
 })();
 </script>
 </body></html>`;
