@@ -24,28 +24,31 @@ section{margin-top:14px}h2{font-size:13px;color:#b7c6d9;margin:0 0 8px}.item{whi
  <div class="metric"><b id="warnings">—</b><span>avisos</span></div>
 </div>
 <section><h2>ERRORES</h2><div id="errorList" class="empty">Ejecuta depof_inspector desde tu cliente MCP.</div></section>
-<section><h2>AVISOS</h2><div id="warningList" class="empty">Sin resultados todavía.</div></section>\n<section><h2>OPTIMIZACIONES PARA MÓVIL Y TABLET</h2><div id="optimizationList" class="empty">Sin recomendaciones todavía.</div></section>
+<section><h2>AVISOS</h2><div id="warningList" class="empty">Sin resultados todavía.</div></section>
+<section><h2>OPTIMIZACIONES PARA MÓVIL Y TABLET</h2><div id="optimizationList" class="empty">Sin recomendaciones todavía.</div></section>
 <section><h2>ARCHIVOS OMITIDOS</h2><div id="skippedList" class="empty">Sin resultados todavía.</div></section>
-<div class="foot">El análisis estático no sustituye una ejecución real. Usa test_web para comprobar errores de navegador, consola y red.</div>
+<div class="foot">Las optimizaciones son recomendaciones estáticas y no modifican la web. Usa test_web para comprobar consola, red e interacciones reales.</div>
 </main>
 <script>
 (function(){
  const $=id=>document.getElementById(id);
  function list(id,items,empty){const el=$(id);el.textContent='';if(!items||!items.length){el.className='empty';el.textContent=empty;return;}el.className='';items.forEach(v=>{const d=document.createElement('div');d.className='item';d.textContent=String(v);el.appendChild(d);});}
  function render(raw){
-  let d=raw; if(typeof raw==='string'){try{d=JSON.parse(raw)}catch(e){list('errorList',[raw],'');return;}}
+  let d=raw;if(typeof raw==='string'){try{d=JSON.parse(raw)}catch(e){list('errorList',[raw],'');return;}}
   if(d&&d.result&&typeof d.result==='object')d=d.result;
   const syntax=d.syntax||d.compilacion||{};
   const next=d.nextjs||null;
-  const errors=[...(syntax.errors||[]),...(next&&next.errors||[])];
-  const warnings=[...(next&&next.warnings||[])];\n  const optimizations=d.optimizaciones_responsive||[];
+  const errors=next?(next.errors||[]):(syntax.errors||[]);
+  const warnings=next?(next.warnings||[]):[];
+  const optimizations=d.optimizaciones_responsive||[];
   $('checked').textContent=String(syntax.checked??d.archivos_revisados??'—');
-  $('errors').textContent=String(errors.length);
-  $('warnings').textContent=String(warnings.length);
+  $('errors').textContent=String(d.errores_total??errors.length);
+  $('warnings').textContent=String(d.avisos_total??warnings.length);
   $('status').textContent=errors.length?'Se encontraron errores':'Sin errores detectados';
   $('status').className='pill '+(errors.length?'bad':'ok');
   list('errorList',errors,'No se detectaron errores estáticos.');
-  list('warningList',warnings,'Sin avisos.');\n  list('optimizationList',optimizations,'Sin recomendaciones.');
+  list('warningList',warnings,'Sin avisos.');
+  list('optimizationList',optimizations,'Sin recomendaciones.');
   list('skippedList',syntax.skipped||[],'No se omitieron archivos.');
  }
  window.addEventListener('message',function(e){
@@ -58,15 +61,18 @@ section{margin-top:14px}h2{font-size:13px;color:#b7c6d9;margin:0 0 8px}.item{whi
   }
   if(m.method==='ping'&&m.id!=null)window.parent.postMessage({jsonrpc:'2.0',id:m.id,result:{}},'*');
  });
- let nextId=1; const pending={}; function request(method,params){const id=nextId++;window.parent.postMessage({jsonrpc:'2.0',id:id,method:method,params:params||{}},'*');return new Promise((resolve,reject)=>{pending[id]={resolve:resolve,reject:reject};setTimeout(()=>{if(pending[id]){delete pending[id];reject(new Error('timeout'));}},10000);});} window.addEventListener('message',function(e){const m=e.data;if(!m||m.jsonrpc!=='2.0'||m.id==null||m.method)return;const p=pending[m.id];if(!p)return;delete pending[m.id];m.error?p.reject(new Error(m.error.message||'error')):p.resolve(m.result);}); request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'depof-inspector',version:'1.0.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}}).then(()=>window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*')).catch(()=>window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*'));
+ let nextId=1;const pending={};
+ function request(method,params){const id=nextId++;window.parent.postMessage({jsonrpc:'2.0',id:id,method:method,params:params||{}},'*');return new Promise((resolve,reject)=>{pending[id]={resolve:resolve,reject:reject};setTimeout(()=>{if(pending[id]){delete pending[id];reject(new Error('timeout'));}},10000);});}
+ window.addEventListener('message',function(e){const m=e.data;if(!m||m.jsonrpc!=='2.0'||m.id==null||m.method)return;const p=pending[m.id];if(!p)return;delete pending[m.id];m.error?p.reject(new Error(m.error.message||'error')):p.resolve(m.result);});
+ request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'depof-inspector',version:'1.1.0'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}}).then(()=>window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*')).catch(()=>window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*'));
 })();
 </script>
 </body></html>`;
 
 export const depofInspectorApp = defineApp({
   name: 'depof-inspector',
-  title: 'Depof Inspector · Errores avanzados',
-  description: 'Tarjeta de diagnóstico estático de errores de un espacio de Depof.',
+  title: 'Depof Inspector · Errores y optimizaciones',
+  description: 'Tarjeta de diagnóstico estático, errores y recomendaciones responsive para móvil y tablet.',
   html,
   prefersBorder: true,
 });
