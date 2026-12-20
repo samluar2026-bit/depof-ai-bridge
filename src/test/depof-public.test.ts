@@ -4,18 +4,33 @@ import mcp from '../lib/mcp';
 describe('Public MCP capabilities', () => {
   it('exposes the current public Depof tools, including website publishing', () => {
     expect(mcp.tools.map(tool => tool.name).sort()).toEqual([
+      'abrir_cargador_de_imagen',
+      'activa_depof_auth',
+      'adjuntar_audio',
+      'adjuntar_una_imagen',
+      'agente_cambios',
+      'base_depof',
+      'codescript_colores',
       'compile_space',
+      'copila_nextjs',
       'create_file',
       'create_space',
       'decide_member_request',
       'delete_file',
+      'depofbash_comande',
       'edit_file',
       'get_space',
+      'get_url_space',
       'list_files',
       'list_members',
       'list_spaces',
+      'publicar_con_servidor',
       'publish_website',
       'read_file',
+      'reporta_un_usuario',
+      'revisar_chat_colaboradores',
+      'solitudades_spaces',
+      'test_web',
     ]);
   });
 

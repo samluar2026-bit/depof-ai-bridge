@@ -1,4 +1,4 @@
-// Endpoint MCP para Zapia: mismas 22 herramientas que /mcp, protegido con una clave.
+// Endpoint MCP para Zapia: mismas herramientas que /mcp, protegido con una clave.
 // La clave se guarda como secreto del proyecto ZAPIA_MCP_KEY (Lovable → More → Secrets).
 // Zapia la envía como "Authorization: Bearer <clave>" o "X-API-Key: <clave>".
 // /mcp sigue igual (público). No toca la base de datos ni depof.auth.
