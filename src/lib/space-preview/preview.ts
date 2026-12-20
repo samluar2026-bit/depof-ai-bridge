@@ -1,9 +1,21 @@
-// @ts-nocheck -- verbatim copy of depof preview builder; kept identical to depof so spaces render the same.
-// Copied from samluar2026-bit/depof src/lib/preview.ts so test_web runs spaces exactly like depof.
+// @ts-nocheck -- synchronized with depof src/lib/preview.ts; db runtime import adapted for this repository.
 import { dbRuntimeScript } from "./db-runtime";
 
 export type PreviewFile = { path: string; content: string };
 export type PreviewOptions = { spaceId?: string };
+
+export function inlinePublicAssets(content: string, files: PreviewFile[]) {
+  let result = content;
+  for (const file of files) {
+    if (!file.path.startsWith("public/assets/") || !file.content.startsWith("data:image/")) continue;
+    const assetPath = file.path.slice("public".length);
+    const plainPath = assetPath.replace(/^\//, "");
+    const variants = [`/public/${plainPath}`, `public/${plainPath}`, `./${plainPath}`, plainPath, assetPath]
+      .sort((a, b) => b.length - a.length);
+    for (const variant of variants) result = result.split(variant).join(file.content);
+  }
+  return result;
+}
 
 const PREVIEW_STORAGE_SHIM = `<script>
 (() => {
@@ -107,6 +119,43 @@ try {
 }
 </script>`;
 }
+// Versiones por defecto cuando el espacio no tiene package.json (probadas en la vista previa).
+const UI_LIBRARY_DEFAULTS: Record<string, string> = { antd: "5" };
+
+// Estilos de paquetes npm (@import "@heroui/styles", "@mantine/core/styles.css"…) dentro del CSS del espacio:
+// se descargan y se pegan en el <style type="text/tailwindcss"> para que Tailwind los procese.
+const CSS_INLINER = [
+  "const cssPackageUrl = (spec) => {",
+  "  if (spec === '@heroui/styles') return 'https://cdn.jsdelivr.net/npm/@heroui/styles@' + ((versions['@heroui/styles'] || versions['@heroui/react'] || '3').replace(/^[\\^~>= ]+/, '')) + '/dist/index.css';",
+  "  return 'https://cdn.jsdelivr.net/npm/' + spec;",
+  "};",
+  "const inlineCss = async (text, base, depth = 0) => {",
+  "  if (depth > 6) return text;",
+  "  const re = /@import\\s+(?:url\\()?[\"']([^\"']+)[\"']\\)?\\s*([^;]*);/g;",
+  "  let out = ''; let last = 0; let m;",
+  "  while ((m = re.exec(text))) {",
+  "    out += text.slice(last, m.index); last = re.lastIndex;",
+  "    const spec = m[1]; const layer = (m[2].match(/layer\\(([^)]+)\\)/) || [])[1];",
+  "    if (spec === 'tailwindcss') { if (!base) out += m[0]; continue; }",
+  "    if (spec === 'tw-animate-css') continue;",
+  "    const isRelative = spec.startsWith('.') || spec.startsWith('/');",
+  "    if (!base && isRelative) { out += m[0]; continue; }",
+  "    const url = /^https?:/.test(spec) ? spec : isRelative ? new URL(spec, base).href : cssPackageUrl(spec);",
+  "    try { const res = await fetch(url); if (!res.ok) throw new Error(res.status); const inner = await inlineCss(await res.text(), url, depth + 1); out += layer ? '@layer ' + layer + ' {\\n' + inner + '\\n}\\n' : inner + '\\n'; }",
+  "    catch { console.warn('Depof: no se pudo cargar el CSS ' + url); }",
+  "  }",
+  "  return out + text.slice(last);",
+  "};",
+  "const inlinePackageCss = async () => {",
+  "  const style = document.querySelector('style[type=\"text/tailwindcss\"]');",
+  "  if (!style) return;",
+  "  let text = style.textContent || '';",
+  "  if (Object.values(files).some((c) => /from\\s*['\"]@heroui\\/react['\"]/.test(c)) && !/@heroui\\/styles/.test(text)) text = '@import \"@heroui/styles\";\\n' + text;",
+  "  if (!/@import\\s+(?:url\\()?[\"'](?!tailwindcss[\"'])(?![.\\/])/.test(text)) return;",
+  "  style.textContent = await inlineCss(text, null);",
+  "};",
+].join("\n");
+
 function shadcnReactPreview(files: PreviewFile[], css: string, shim: string) {
   const projectFiles = Object.fromEntries(
     files.filter((file) => /\.(tsx?|jsx?|css|json)$/.test(file.path)).map((file) => [file.path.replace(/^\/+/, ""), file.content])
@@ -127,38 +176,53 @@ function shadcnReactPreview(files: PreviewFile[], css: string, shim: string) {
   const conventionalEntry = reactPaths.find((path) => /(^|\/)(main|index)\.(tsx|jsx)$/.test(path))
     ?? reactPaths.find((path) => /(^|\/)App\.(tsx|jsx)$/.test(path));
   const componentEntry = reactPaths.find((path) => /export\s+default\s+(?:function|class|\w+)/.test(projectFiles[path]) || /export\s+(?:const|function)\s+(?:App|Home)\b/.test(projectFiles[path]));
-  const entry = htmlEntry ?? conventionalEntry ?? componentEntry ?? reactPaths[0];
+  let entry = htmlEntry ?? conventionalEntry ?? componentEntry ?? reactPaths[0];
   if (!entry) {
     return shim + '<div id="root"></div><pre style="padding:12px;color:#b91c1c">No se encontró ningún archivo React .jsx o .tsx para iniciar la vista previa.</pre>';
   }
+  // Si el archivo de entrada solo exporta un componente (App.tsx sin createRoot), lo montamos nosotros.
+  if (!/createRoot\s*\(|\brender\s*\(|hydrateRoot\s*\(/.test(projectFiles[entry] ?? "")) {
+    const appEntry = reactPaths.find((path) => /(^|\/)App\.(tsx|jsx)$/.test(path) && /export\s+default/.test(projectFiles[path])) ??
+      (/export\s+default/.test(projectFiles[entry] ?? "") ? entry : componentEntry);
+    if (appEntry) {
+      const virtualEntry = "__depof_entry__.tsx";
+      projectFiles[virtualEntry] = "import { createRoot } from 'react-dom/client';\nimport App from './" + appEntry + "';\n" +
+        "const el = document.getElementById('root');\nif (el) createRoot(el).render(<App />);\n";
+      entry = virtualEntry;
+    }
+  }
 
-  const reactVersion = (dependencies.react ?? "18.3.1").replace(/^[\^~>= ]+/, "");
+  const reactVersion = (dependencies.react ?? "19.2.0").replace(/^[\^~>= ]+/, "");
   const reactDomVersion = (dependencies["react-dom"] ?? reactVersion).replace(/^[\^~>= ]+/, "");
   const script = [
     "const root = document.getElementById('root');",
     "const files = " + JSON.stringify(projectFiles) + ";",
-    "const versions = " + JSON.stringify({ ...dependencies, react: reactVersion, "react-dom": reactDomVersion }) + ";",
+    "const versions = " + JSON.stringify({ ...UI_LIBRARY_DEFAULTS, ...dependencies, react: reactVersion, "react-dom": reactDomVersion }) + ";",
+    CSS_INLINER,
     "const packageUrl = (name) => {",
     "  const rootName = name.startsWith('@') ? name.split('/').slice(0, 2).join('/') : name.split('/')[0];",
     "  const version = versions[name] || versions[rootName] || '';",
-    "  return 'https://esm.sh/' + name + (version ? '@' + version.replace(/^[\\\\^~>= ]+/, '') : '') + '?external=react,react-dom';",
+    "  // Ant Design se carga empaquetado: sus dependencias sueltas fallan en esm.sh.",
+    "  const bundle = /^(antd|@ant-design\\/)/.test(rootName) ? '&bundle' : '';",
+    "  return 'https://esm.sh/' + name + (version ? '@' + version.replace(/^[\\\\^~>= ]+/, '') : '') + '?external=react,react-dom' + bundle;",
     "};",
     "try {",
+    "  await inlinePackageCss();",
     "  const esbuildModule = await import('https://esm.sh/esbuild-wasm@0.25.5?bundle');",
     "  const esbuild = typeof esbuildModule.initialize === 'function' ? esbuildModule : esbuildModule.default;",
     "  if (!esbuild || typeof esbuild.initialize !== 'function' || typeof esbuild.build !== 'function') throw new Error('No se pudo cargar la API de esbuild-wasm.');",
     "  await esbuild.initialize({ wasmURL: 'https://unpkg.com/esbuild-wasm@0.25.5/esbuild.wasm' });",
     "  const result = await esbuild.build({",
     "    entryPoints: [" + JSON.stringify(entry) + "], bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2020',",
-    "    jsx: 'automatic', sourcemap: 'inline',",
+    "    jsx: 'automatic', sourcemap: 'inline', outdir: '/depof-out',",
     "    plugins: [{ name: 'depof-project-files', setup(build) {",
     "      build.onResolve({ filter: /.*/ }, args => {",
     "        if (args.kind === 'entry-point') {",
     "          const entryPath = args.path.replace(/^\\.\\//, '').replace(/^\\/+/, '');",
     "          return Object.prototype.hasOwnProperty.call(files, entryPath) ? { path: entryPath, namespace: 'depof' } : { errors: [{ text: 'No se encontró el punto de entrada ' + args.path }] };",
     "        }",
-    "        if (args.path === 'react' || args.path.startsWith('react/')) return { path: 'https://esm.sh/react@' + versions.react + args.path.slice(5) + '?external=react', external: true };",
-    "        if (args.path === 'react-dom' || args.path === 'react-dom/client') return { path: 'https://esm.sh/react-dom@' + versions['react-dom'] + (args.path === 'react-dom/client' ? '/client' : '') + '?external=react', external: true };",
+    "        if (/^react(-dom)?(\\/|$)/.test(args.path)) return { path: args.path, external: true };",
+    "        if (!args.path.startsWith('.') && !args.path.startsWith('/') && !args.path.startsWith('@/') && /\\.css$/.test(args.path)) return { path: 'https://esm.sh/' + args.path, namespace: 'depof-css-url' };",
     "        if (args.path.startsWith('.') || args.path.startsWith('@/') || args.path.startsWith('/')) {",
     "          const rawPath = args.path.startsWith('@/') ? args.path.slice(2) : args.path.startsWith('/') ? args.path.slice(1) : (args.importer ? args.importer.split('/').slice(0,-1).join('/') + '/' : '') + args.path;",
     "          const normalized = rawPath.split('/').reduce((parts, part) => { if (part === '..') parts.pop(); else if (part && part !== '.') parts.push(part); return parts; }, []).join('/');",
@@ -170,6 +234,7 @@ function shadcnReactPreview(files: PreviewFile[], css: string, shim: string) {
     "        }",
     "        return { path: packageUrl(args.path), external: true };",
     "      });",
+    "      build.onLoad({ filter: /.*/, namespace: 'depof-css-url' }, args => ({ contents: 'const l = document.createElement(\"link\"); l.rel = \"stylesheet\"; l.href = ' + JSON.stringify(args.path) + '; document.head.appendChild(l);', loader: 'js' }));",
     "      build.onLoad({ filter: /.*/, namespace: 'depof' }, args => {",
     "        const ext = args.path.split('.').pop();",
     "        return { contents: files[args.path], loader: ext === 'tsx' ? 'tsx' : ext === 'ts' ? 'ts' : ext === 'jsx' ? 'jsx' : ext === 'json' ? 'json' : ext === 'css' ? 'css' : 'js' };",
@@ -188,9 +253,16 @@ function shadcnReactPreview(files: PreviewFile[], css: string, shim: string) {
     "  pre.textContent = error?.stack || String(error); root.replaceChildren(pre);",
     "}"
   ].join("\n");
+  const reactImportMap = '<script type="importmap">' + JSON.stringify({ imports: {
+    react: "https://esm.sh/react@" + reactVersion,
+    "react/": "https://esm.sh/react@" + reactVersion + "/",
+    "react-dom": "https://esm.sh/react-dom@" + reactDomVersion + "?external=react",
+    "react-dom/": "https://esm.sh/*react-dom@" + reactDomVersion + "/",
+    scheduler: "https://esm.sh/scheduler@" + (reactDomVersion.startsWith("18") ? "0.23.2" : reactDomVersion.startsWith("19.0") || reactDomVersion.startsWith("19.1") ? "0.26.0" : "0.27.0"),
+  } }) + '</script>';
   const extraTags = interfaceLibraryTags("", files).replace(/<script src="https:\/\/cdn\.tailwindcss\.com"><\/script>/g, "");
   const tailwind = '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>';
-  const runtimeScripts = shim + extraTags + tailwind + '<style type="text/tailwindcss">' + css + '</style>' +
+  const runtimeScripts = shim + reactImportMap + extraTags + tailwind + '<style type="text/tailwindcss">' + css + '</style>' +
     '<script type="module">' + escScript(script) + '</script>';
   if (!indexHtml) return runtimeScripts + '<div id="root"></div>';
   let htmlShell = indexHtml.replace(/<script\b(?=[^>]*\bsrc\s*=\s*["'][^"']+\.(?:tsx?|jsx?)(?:[?#][^"']*)?["'])[^>]*>\s*<\/script>/gi, "");
@@ -207,7 +279,7 @@ function shadcnReactPreview(files: PreviewFile[], css: string, shim: string) {
 function pythonPage(code: string) {
   return `${PREVIEW_STORAGE_SHIM}<style>body{margin:0;background:#0d1117;color:#e6edf3;font:14px monospace}#out{white-space:pre-wrap;padding:16px}.err{color:#ff7b72}</style>
 <div id="out">⏳ Cargando Python…</div>
-<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.29.4/full/pyodide.js"></script>
 <script>
 (async()=>{const out=document.getElementById("out");
 try{const py=await loadPyodide();out.textContent="";
@@ -329,6 +401,9 @@ function interfaceLibraryTags(html: string, files: PreviewFile[]) {
 }
 
 export function buildPreview(files: PreviewFile[], current: PreviewFile | undefined, options: PreviewOptions = {}) {
+  const currentPath = current?.path;
+  files = files.map((file) => ({ ...file, content: inlinePublicAssets(file.content, files) }));
+  current = currentPath ? files.find((file) => file.path === currentPath) : undefined;
   // Con spaceId, las webs del espacio tienen window.depof.db (base de datos real).
   const shim = PREVIEW_STORAGE_SHIM + (options.spaceId ? dbRuntimeScript(options.spaceId) : "");
   const get = (p: string) => files.find((f) => f.path === p)?.content;
@@ -339,7 +414,12 @@ export function buildPreview(files: PreviewFile[], current: PreviewFile | undefi
   const hasReact = files.some((f) => isReact(f.path));
   const react = hasReact ? reactBundle(files) : "";
   const hasShadcn = files.some((file) => isReact(file.path) && /@\/components\/ui\/|@radix-ui\/|class-variance-authority|tailwind-merge|from\s*['"]clsx['"]/.test(file.content));
-  if (hasReact && hasShadcn) return shadcnReactPreview(files, css, shim);
+  // MUI, Mantine, Chakra UI, Ant Design, HeroUI, Aceternity UI (motion) y cualquier otro paquete npm
+  // se compilan con esbuild y se cargan desde esm.sh.
+  const usesNpmPackages = files.some((file) => isReact(file.path) && !/from\s*['"]preact(?:\/hooks)?['"]/.test(file.content) &&
+    Array.from(file.content.matchAll(/(?:^|\n)\s*import\s[^'"]*?from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g))
+      .some((m) => { const spec = m[1] ?? m[2] ?? ""; return !/^(\.|\/|@\/|react$|react\/|react-dom|lucide-react$)/.test(spec); }));
+  if (hasReact && (hasShadcn || usesNpmPackages)) return shadcnReactPreview(files, css, shim);
   const vueFile = files.find((file) => file.path.endsWith(".vue"));
   const svelteFile = files.find((file) => file.path.endsWith(".svelte"));
   const preactFiles = files.filter((file) => isReact(file.path) && /from\s*['"]preact(?:\/hooks)?['"]/.test(file.content));
