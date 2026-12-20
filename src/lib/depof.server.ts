@@ -28,8 +28,10 @@ export async function readFile(spaceId: string, path: string, offset = 0) {
   const { data, error } = await supabaseAnon().from('files').select('path,content,is_folder').eq('space_id', spaceId).eq('path', path).maybeSingle();
   if (error || !data) throw new Error('El archivo no está disponible públicamente.');
   if (data['is_folder']) throw new Error('Esta ruta es una carpeta. Usa list_files.');
-  const content = z.string().nullable().parse(data['content']) ?? '';
-  return { path, content: content.slice(offset, offset + 32000), offset, next_offset: offset + 32000 < content.length ? offset + 32000 : null, total_characters: content.length };
+  if (data['content'] === null) throw new Error('El archivo existe, pero su contenido es null en la base de datos.');
+  const content = z.string().parse(data['content']);
+  const safeOffset = z.number().int().min(0).max(10000000).parse(offset);
+  return { path, content: content.slice(safeOffset, safeOffset + 32000), offset: safeOffset, next_offset: safeOffset + 32000 < content.length ? safeOffset + 32000 : null, total_characters: content.length };
 }
 
 async function findEntry(spaceId: string, path: string) {
