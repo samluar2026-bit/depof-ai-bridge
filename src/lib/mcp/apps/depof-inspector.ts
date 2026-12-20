@@ -24,7 +24,7 @@ section{margin-top:14px}h2{font-size:13px;color:#b7c6d9;margin:0 0 8px}.item{whi
  <div class="metric"><b id="warnings">—</b><span>avisos</span></div>
 </div>
 <section><h2>ERRORES</h2><div id="errorList" class="empty">Ejecuta depof_inspector desde tu cliente MCP.</div></section>
-<section><h2>AVISOS</h2><div id="warningList" class="empty">Sin resultados todavía.</div></section>
+<section><h2>AVISOS</h2><div id="warningList" class="empty">Sin resultados todavía.</div></section>\n<section><h2>OPTIMIZACIONES PARA MÓVIL Y TABLET</h2><div id="optimizationList" class="empty">Sin recomendaciones todavía.</div></section>
 <section><h2>ARCHIVOS OMITIDOS</h2><div id="skippedList" class="empty">Sin resultados todavía.</div></section>
 <div class="foot">El análisis estático no sustituye una ejecución real. Usa test_web para comprobar errores de navegador, consola y red.</div>
 </main>
@@ -38,14 +38,14 @@ section{margin-top:14px}h2{font-size:13px;color:#b7c6d9;margin:0 0 8px}.item{whi
   const syntax=d.syntax||d.compilacion||{};
   const next=d.nextjs||null;
   const errors=[...(syntax.errors||[]),...(next&&next.errors||[])];
-  const warnings=[...(next&&next.warnings||[])];
+  const warnings=[...(next&&next.warnings||[])];\n  const optimizations=d.optimizaciones_responsive||[];
   $('checked').textContent=String(syntax.checked??d.archivos_revisados??'—');
   $('errors').textContent=String(errors.length);
   $('warnings').textContent=String(warnings.length);
   $('status').textContent=errors.length?'Se encontraron errores':'Sin errores detectados';
   $('status').className='pill '+(errors.length?'bad':'ok');
   list('errorList',errors,'No se detectaron errores estáticos.');
-  list('warningList',warnings,'Sin avisos.');
+  list('warningList',warnings,'Sin avisos.');\n  list('optimizationList',optimizations,'Sin recomendaciones.');
   list('skippedList',syntax.skipped||[],'No se omitieron archivos.');
  }
  window.addEventListener('message',function(e){
