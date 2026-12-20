@@ -484,7 +484,8 @@ export async function attachVideoAsset(spaceId: string, userName: string, fileNa
   }
   const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
   const byteLength = encoded.length / 4 * 3 - padding;
-  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\/]/).pop() ?? 'vídeo';
+  if (byteLength > 50 * 1024 * 1024) throw new Error('El vídeo supera el límite de 50 MB.');
+  const originalName = z.string().min(1).max(255).parse(fileName).normalize('NFKC').split(/[\\/]/).pop() ?? 'video';
   const extension = originalName.split('.').pop()?.toLowerCase() ?? '';
   const expectedMime = extension === 'mp4' ? 'video/mp4'
     : extension === 'webm' ? 'video/webm'
@@ -494,7 +495,7 @@ export async function attachVideoAsset(spaceId: string, userName: string, fileNa
   if (!expectedMime) throw new Error('Formato no admitido. Usa MP4, WebM, OGV o MOV.');
   if (expectedMime !== mime) throw new Error('El tipo MIME no coincide con la extensión del archivo.');
 
-  const stem = originalName.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^\.+|\.+$/g, '').slice(0, 130) || 'vídeo';
+  const stem = originalName.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^\.+|\.+$/g, '').slice(0, 130) || 'video';
   const knownResult = await supabaseAnon().from('files').select('path').eq('space_id', spaceId).like('path', 'public/assets/%').limit(2000);
   if (knownResult.error) throw new Error('No se pudieron comprobar los nombres de los vídeos existentes.');
   const known = new Set(z.array(z.object({ path: z.string() })).parse(knownResult.data).map(row => row.path));
@@ -525,8 +526,8 @@ export async function attachVideoAsset(spaceId: string, userName: string, fileNa
     src,
     mime_type: mime,
     size_bytes: byteLength,
-    html_snippet: `<vídeo controls src="${src}"></vídeo>`,
-    jsx_snippet: `<vídeo controls src="${src}"></vídeo>`,
+    html_snippet: `<video controls playsinline src="${src}"></video>`,
+    jsx_snippet: `<video controls playsinline src="${src}"></video>`,
     message: 'Vídeo guardado. Para colocarlo en el sitio, lee el archivo de destino y usa edit_file para insertar el fragmento en la sección que pidió el usuario.',
   };
 }
