@@ -6,7 +6,9 @@
 //  - corta limpio con un error JSON-RPC legible si una llamada tarda demasiado.
 // Claude, ChatGPT, Cursor y el resto de clientes (sin Origin de depof) reciben la respuesta normal.
 
-export const BROWSER_ORIGINS = new Set(["https://depof.lovable.app"]);
+// "null" es el Origin que manda el navegador desde las webs de depof: corren en un iframe
+// sandbox sin allow-same-origin (vista previa del editor y /p/{dominio}).
+export const BROWSER_ORIGINS = new Set(["https://depof.lovable.app", "null"]);
 // La mayoría de herramientas responden en 1–5 s; publicar_con_servidor y test_web pueden tardar más.
 const BROWSER_TIMEOUT_MS = 55_000;
 
@@ -61,6 +63,8 @@ export async function handleBrowserMcp(request: Request, origin: string, next: (
   const headers = new Headers(request.headers);
   headers.set("accept", "application/json, text/event-stream");
   if (!headers.get("content-type")) headers.set("content-type", "application/json");
+  // El origen ya se validó arriba; el MCP interno lo recibe como llamada sin navegador.
+  headers.delete("origin");
   const inner = new Request(request.url, { method: "POST", headers, body });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
