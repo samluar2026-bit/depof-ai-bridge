@@ -69,6 +69,40 @@ export async function createFile(spaceId: string, path: string, content: string)
   return { path, created: true, total_characters: content.length };
 }
 
+export async function duplicateFile(spaceId: string, path: string, confirmPath: string, authorized: boolean) {
+  pathSchema.parse(path);
+  if (authorized !== true || confirmPath !== path) throw new Error('Duplicación no autorizada: requiere authorized=true y confirm_path idéntico a path, después de la aprobación explícita del usuario.');
+  await getSpace(spaceId);
+  const { data, error } = await supabaseAnon().from('files').select('path,content,is_folder').eq('space_id', spaceId).eq('path', path).maybeSingle();
+  if (error || !data) throw new Error('El archivo original no está disponible en este espacio.');
+  if (data.is_folder) throw new Error('Solo se pueden duplicar archivos, no carpetas.');
+  const content = z.string().nullable().parse(data.content);
+  if (content === null) throw new Error('El archivo original no tiene contenido válido.');
+  if (content.length > MAX_CONTENT) throw new Error('El archivo supera el límite de 1 MB y no se puede duplicar.');
+  const slash = path.lastIndexOf('/');
+  const parent = slash >= 0 ? path.slice(0, slash + 1) : '';
+  const filename = slash >= 0 ? path.slice(slash + 1) : path;
+  const dot = filename.lastIndexOf('.');
+  const stem = dot > 0 ? filename.slice(0, dot) : filename;
+  const extension = dot > 0 ? filename.slice(dot) : '';
+  let duplicatePath = '';
+  for (let copy = 1; copy <= 999; copy++) {
+    const suffix = ` (copia ${copy})`;
+    const maxStemLength = 1024 - parent.length - suffix.length - extension.length;
+    if (maxStemLength < 1) throw new Error('No hay espacio suficiente en la ruta para crear el nombre de la copia.');
+    duplicatePath = parent + stem.slice(0, maxStemLength) + suffix + extension;
+    const existing = await findEntry(spaceId, duplicatePath);
+    if (!existing) break;
+    duplicatePath = '';
+  }
+  if (!duplicatePath) throw new Error('No se pudo encontrar un nombre disponible para la copia.');
+  const { error: insertError } = await supabaseAnon().from('files').insert({
+    space_id: spaceId, path: duplicatePath, is_folder: false, content, version_initialized: true,
+  });
+  if (insertError) throw new Error(insertError.code === '23505' ? 'El nombre de la copia acaba de ser ocupado. Vuelve a intentarlo.' : 'No se pudo duplicar el archivo.');
+  return { space_id: spaceId, original_path: path, duplicated_path: duplicatePath, total_characters: content.length, history_copied: false, message: 'Copia creada como archivo independiente; el historial de versiones empieza desde cero.' };
+}
+
 export async function deleteFile(spaceId: string, path: string, confirmPath: string) {
   pathSchema.parse(path);
   if (confirmPath !== path) throw new Error('Borrado no confirmado: confirm_path debe ser idéntico a path.');
