@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { BROWSER_ORIGINS, handleBrowserMcp } from "./lib/mcp-browser";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -58,6 +59,11 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
+      // La web de depof llama al MCP desde el navegador: JSON normal, CORS estable y timeout limpio.
+      const origin = request.headers.get("origin");
+      if (origin && BROWSER_ORIGINS.has(origin) && new URL(request.url).pathname.replace(/\/+$/, "") === "/mcp") {
+        return await handleBrowserMcp(request, origin, async (req) => handler.fetch(req, env, ctx));
+      }
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response);
       // test_web pages and their CORS proxy load cross-origin scripts and data; isolation would block them.
