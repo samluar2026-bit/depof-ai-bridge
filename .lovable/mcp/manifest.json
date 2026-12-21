@@ -373,7 +373,7 @@
       {
         "name": "create_space",
         "title": "Crear un espacio",
-        "description": "Crea un espacio nuevo en depof con el nombre indicado y un index.html inicial, igual que el botón «Crear espacio». owner_name es el nombre de depof del usuario: con ese nombre será el dueño en la web. Pregunta al usuario su nombre de depof si no lo sabes.",
+        "description": "Crea un espacio nuevo en depof con el nombre indicado con index.html, readme.md (guías de webs) y la carpeta save para guardar archivos de webs, igual que el botón «Crear espacio». owner_name es el nombre de depof del usuario: con ese nombre será el dueño en la web. Pregunta al usuario su nombre de depof si no lo sabes.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
