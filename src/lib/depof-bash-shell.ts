@@ -14,7 +14,7 @@ export const SHELL_HELP = `depofbash_comande — shell bash del MCP de depof (se
 Comandos: help, pwd, cd, ls [-a] [-l], tree, cat, head [-n N], tail [-n N], wc [-l|-w|-c], grep [-i] [-n] [-r] [-v] [-c] patrón [rutas],
 find [ruta] [-name patrón] [-type f|d], echo [-n], touch, mkdir [-p], rm [-f], mv, cp, sed -i 's/a/b/g' archivo, compile
 Operadores: && || ; | > >> y comillas '…' "…".
-No ejecuta procesos reales (node, npm, python…): para eso usa la terminal del navegador en depof mcp.`;
+node, npm, npx, pnpm y yarn se ejecutan de verdad en la terminal WebContainer del espacio abierta en depof mcp. python, pip y git no están disponibles.`;
 
 function tokenize(input: string): string[] {
   const tokens: string[] = [];

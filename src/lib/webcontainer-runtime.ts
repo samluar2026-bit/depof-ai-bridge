@@ -86,7 +86,7 @@ export function syncSpace(spaceId: string, save?: SaveFile) {
   return pending;
 }
 
-export async function runSpaceCommand(spaceId: string, command: string, save: SaveFile, signal?: AbortSignal) {
+export async function runSpaceCommand(spaceId: string, command: string, save: SaveFile, signal?: AbortSignal, timeoutMs = COMMAND_TIMEOUT_MS) {
   const instance = await container();
   const state = spaces.get(spaceId);
   if (!state) throw new Error('El espacio no está montado. Reabre la terminal.');
@@ -106,7 +106,7 @@ export async function runSpaceCommand(spaceId: string, command: string, save: Sa
   try {
     const exitCode = await Promise.race([
       process.exit,
-      new Promise<never>((_, reject) => { timeout = setTimeout(() => { process.kill(); reject(new Error('El comando superó el límite de 30 segundos.')); }, COMMAND_TIMEOUT_MS); }),
+      new Promise<never>((_, reject) => { timeout = setTimeout(() => { process.kill(); reject(new Error(`El comando superó el límite de ${Math.round(timeoutMs / 1000)} segundos.`)); }, timeoutMs); }),
     ]);
     await reading;
     if (signal?.aborted) throw new Error('El comando fue cancelado.');

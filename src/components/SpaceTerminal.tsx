@@ -10,6 +10,8 @@ import { saveTerminalFile } from '../lib/depof.functions';
 import { compactTerminalOutput, terminalCommandSchema, type DepofRole } from '../lib/depof-bash-model';
 import { runWebMCPTool } from '../lib/webmcp-telemetry';
 import { prepareSpace, runSpaceCommand, startSpaceShell, syncSpace, releaseSpace } from '../lib/webcontainer-runtime';
+import { supabaseAnon } from '../lib/mcp/supabase';
+import { RELAY_COMMAND_TIMEOUT_MS, RELAY_RESULT_EVENT, RELAY_RUN_EVENT, relayChannelName, type RelayResult, type RelayRun } from '../lib/bash-relay';
 
 const primaryButton = 'inline-flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40';
 const secondaryButton = 'inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm hover:border-primary disabled:opacity-40';
@@ -24,6 +26,8 @@ export default function SpaceTerminal({ spaceId, spaceName, role }: { spaceId: s
   const [command, setCommand] = useState('');
   const [error, setError] = useState('');
   const [status, setStatus] = useState('Iniciando WebContainer…');
+  const [relayOnline, setRelayOnline] = useState(false);
+  const relayRunner = useRef<(run: RelayRun) => Promise<RelayResult>>(async run => ({ id: run.id, ok: false, error: 'La terminal todavía no está lista.' }));
 
   async function saveFile(path: string, content: string) {
     const result = await saveTerminalFile({ data: { spaceId, path, content } });
@@ -124,6 +128,44 @@ export default function SpaceTerminal({ spaceId, spaceName, role }: { spaceId: s
     } finally { running.current = false; setBusy(false); }
   }
 
+  // Comandos node/npm que llegan desde el MCP remoto: se ejecutan aquí, en WebContainer.
+  relayRunner.current = async (run: RelayRun): Promise<RelayResult> => {
+    try {
+      const parsed = terminalCommandSchema.parse(run.command);
+      if (!ready) throw new Error('La terminal todavía no está lista.');
+      if (running.current) throw new Error('La terminal del navegador ya está ejecutando otro comando. Espera a que termine.');
+      running.current = true; setBusy(true); setError('');
+      try {
+        terminal.current?.write(`\r\n$ ${parsed}   # IA vía MCP\r\n`);
+        const result = await runSpaceCommand(spaceId, parsed, saveFile, undefined, RELAY_COMMAND_TIMEOUT_MS);
+        terminal.current?.write(`${result.output}\r\n`);
+        setStatus(`IA (MCP): código de salida ${result.exitCode}. ${result.saved.length} archivo(s) guardado(s).`);
+        if (result.warnings.length) setError(result.warnings.join(' '));
+        return { id: run.id, ok: true, exit_code: result.exitCode, output: compactTerminalOutput(result.output, 10000), saved: result.saved, warnings: result.warnings };
+      } finally { running.current = false; setBusy(false); }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'No se pudo ejecutar el comando.';
+      setError(message);
+      return { id: run.id, ok: false, error: message };
+    }
+  };
+
+  useEffect(() => {
+    if (!ready) return;
+    const client = supabaseAnon();
+    const channel = client.channel(relayChannelName(spaceId), { config: { presence: { key: `terminal-${crypto.randomUUID()}` }, broadcast: { self: false } } });
+    channel.on('broadcast', { event: RELAY_RUN_EVENT }, ({ payload }) => {
+      const run = payload as RelayRun;
+      if (!run || typeof run.id !== 'string' || typeof run.command !== 'string') return;
+      void relayRunner.current(run).then(result => channel.send({ type: 'broadcast', event: RELAY_RESULT_EVENT, payload: result }));
+    });
+    channel.subscribe(state => {
+      if (state === 'SUBSCRIBED') { void channel.track({ space_id: spaceId, at: Date.now() }); setRelayOnline(true); }
+      else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT' || state === 'CLOSED') setRelayOnline(false);
+    });
+    return () => { setRelayOnline(false); void client.removeChannel(channel); };
+  }, [ready, spaceId]);
+
   useWebMCP({
     name: 'depofbash_comande',
     description: 'Ejecuta un comando en el shell jsh de WebContainer para este espacio abierto. Guarda en depof los archivos de texto nuevos o modificados; no sincroniza borrados. Úsalo solo cuando el usuario pida ejecutar comandos.',
@@ -144,6 +186,7 @@ export default function SpaceTerminal({ spaceId, spaceName, role }: { spaceId: s
       <input id={`command-${spaceId}`} value={command} onChange={event => setCommand(event.target.value)} maxLength={4000} required placeholder="Ejemplo: ls -la" className="min-w-0 flex-1 rounded-md border bg-input px-3 py-2 font-mono text-xs" />
       <button className={primaryButton} disabled={!ready || busy}><Play size={14} />Ejecutar</button>
     </form>
+    <p className="mt-2 text-xs text-muted-foreground">{relayOnline ? <span className="text-primary">● Conectada al MCP: la IA puede ejecutar node y npm aquí.</span> : '○ Conectando con el MCP…'}</p>
     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">La IA puede usar este comando con la página abierta. Los archivos de texto se guardan con historial; <span className="font-mono">rm</span> no borra el archivo remoto.</p>
   </section>;
 }
