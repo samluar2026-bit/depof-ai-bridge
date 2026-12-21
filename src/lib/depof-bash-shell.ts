@@ -1,10 +1,12 @@
 // Server-side shell for the remote MCP tool depofbash_comande.
-// It runs common bash commands over a space's files in memory (no Linux process, no network),
+// It runs common bash commands over a space's files in memory (no Linux process),
 // then reports the file changes so the caller can save them to depof with version history.
+// node and npm are built in (see node-runtime.ts), so they work without any open browser.
+import { runNode, runNpm, npx, type Vfs } from './node-runtime';
 
 export type ShellChanges = { written: Map<string, string>; deleted: Set<string>; folders: Set<string> };
 export type ShellResult = { output: string; exit_code: number; cwd: string; changes: ShellChanges };
-type Ctx = { files: Map<string, string>; folders: Set<string>; cwd: string; changes: ShellChanges; compile?: (files: { path: string; content: string }[]) => unknown };
+type Ctx = { files: Map<string, string>; folders: Set<string>; cwd: string; changes: ShellChanges; compile?: ((files: { path: string; content: string }[]) => unknown) | undefined; depth: number };
 type Out = { out: string; code: number };
 
 const MAX_FILE = 1_000_000;
@@ -14,7 +16,9 @@ export const SHELL_HELP = `depofbash_comande — shell bash del MCP de depof (se
 Comandos: help, pwd, cd, ls [-a] [-l], tree, cat, head [-n N], tail [-n N], wc [-l|-w|-c], grep [-i] [-n] [-r] [-v] [-c] patrón [rutas],
 find [ruta] [-name patrón] [-type f|d], echo [-n], touch, mkdir [-p], rm [-f], mv, cp, sed -i 's/a/b/g' archivo, compile
 Operadores: && || ; | > >> y comillas '…' "…".
-node, npm, npx, pnpm y yarn se ejecutan de verdad en la terminal WebContainer del espacio abierta en depof mcp. python, pip y git no están disponibles.`;
+node archivo.js | node -e "código" | node -p "expr" | node -v: node integrado (JavaScript real con fs, path, process y paquetes npm desde esm.sh).
+npm|pnpm|yarn init -y, install|add [paquetes] [-D], uninstall, ls, view, search, run <script>, start, test, outdated: npm integrado con el registro real de npm.
+Si la terminal del espacio está abierta en depof mcp, node/npm/npx se ejecutan allí con WebContainer (node completo). python, pip y git no están disponibles.`;
 
 function tokenize(input: string): string[] {
   const tokens: string[] = [];
@@ -145,7 +149,7 @@ function flags(args: string[], allowed: string) {
   return { set, rest };
 }
 
-function run(ctx: Ctx, argv: string[], stdin: string | null): Out {
+async function run(ctx: Ctx, argv: string[], stdin: string | null): Promise<Out> {
   const [cmd, ...args] = argv;
   const ok = (out = ''): Out => ({ out, code: 0 });
   switch (cmd) {
@@ -323,15 +327,46 @@ function run(ctx: Ctx, argv: string[], stdin: string | null): Out {
     }
     case 'true': return ok();
     case 'false': return { out: '', code: 1 };
-    case 'node': case 'npm': case 'npx': case 'pnpm': case 'yarn': case 'bun': case 'python': case 'python3': case 'pip': case 'git': case 'curl': case 'wget': case 'sudo': case 'bash': case 'sh':
-      throw new Error(`${cmd}: no disponible en el MCP remoto (no ejecuta procesos ni red). Usa la terminal del navegador en depof mcp para ejecutarlo.`);
+    case 'node': return runNode(runtimeCtx(ctx), args, stdin);
+    case 'npm': case 'pnpm': case 'yarn': return runNpm(runtimeCtx(ctx), cmd, args);
+    case 'npx': case 'bunx': return npx(args);
+    case 'exit': return { out: '', code: parseInt(args[0] ?? '0', 10) || 0 };
+    case 'bun': case 'python': case 'python3': case 'pip': case 'pip3': case 'git': case 'curl': case 'wget': case 'sudo': case 'bash': case 'sh': case 'apt': case 'apt-get':
+      throw new Error(`${cmd}: no disponible en el MCP (no hay Linux real). node y npm sí funcionan.`);
     default: throw new Error(`${cmd}: comando no encontrado. Escribe help para ver los comandos.`);
   }
 }
 
-export function runShell(command: string, files: { path: string; content: string }[], folders: string[] = [], options: { cwd?: string; compile?: Ctx['compile'] } = {}): ShellResult {
-  const ctx: Ctx = { files: new Map(files.map(f => [f.path, f.content])), folders: new Set(folders), cwd: '', changes: { written: new Map(), deleted: new Set(), folders: new Set() }, compile: options.compile };
+function vfs(ctx: Ctx): Vfs {
+  return {
+    read: p => ctx.files.get(p),
+    write: (p, c) => writeFile(ctx, p, c),
+    remove: p => { ctx.files.delete(p); ctx.changes.written.delete(p); ctx.changes.deleted.add(p); },
+    isDir: p => isDir(ctx, p),
+    list: d => children(ctx, d).map(([name, dir]) => ({ name, dir })),
+    mkdir: p => { if (p) ensureParents(ctx, p + '/x'); },
+  };
+}
+function runtimeCtx(ctx: Ctx) {
+  return {
+    fs: vfs(ctx), cwd: ctx.cwd,
+    exec: async (command: string, cwd: string) => {
+      if (ctx.depth > 5) return { out: 'Demasiados scripts anidados.\n', code: 1 };
+      const saved = ctx.cwd; ctx.cwd = cwd; ctx.depth++;
+      try { const r = await execChain(ctx, command); return { out: r.output, code: r.code }; } finally { ctx.cwd = saved; ctx.depth--; }
+    },
+  };
+}
+
+export async function runShell(command: string, files: { path: string; content: string }[], folders: string[] = [], options: { cwd?: string | undefined; compile?: Ctx['compile'] } = {}): Promise<ShellResult> {
+  const ctx: Ctx = { files: new Map(files.map(f => [f.path, f.content])), folders: new Set(folders), cwd: '', changes: { written: new Map(), deleted: new Set(), folders: new Set() }, compile: options.compile, depth: 0 };
   if (options.cwd) { const c = resolve(ctx, options.cwd); if (!isDir(ctx, c)) throw new Error(`${options.cwd}: no es una carpeta.`); ctx.cwd = c; }
+  const { output, code } = await execChain(ctx, command);
+  const clean = output.replace(/\r/g, '');
+  return { output: clean.length > MAX_OUTPUT ? `… salida recortada …\n${clean.slice(-MAX_OUTPUT)}` : clean, exit_code: code, cwd: '/' + ctx.cwd, changes: ctx.changes };
+}
+
+async function execChain(ctx: Ctx, command: string): Promise<{ output: string; code: number }> {
   const tokens = tokenize(command);
   // Split into && / || / ; chains, each made of | pipelines.
   type Pipe = { stages: string[][]; redirect?: { path: string; append: boolean } };
@@ -357,7 +392,7 @@ export function runShell(command: string, files: { path: string; content: string
     if (skip) continue;
     let stdin: string | null = null;
     try {
-      for (const s of p.stages) { const r = run(ctx, s, stdin); stdin = r.out; code = r.code; }
+      for (const s of p.stages) { const r = await run(ctx, s, stdin); stdin = r.out; code = r.code; }
       if (p.redirect) {
         const path = resolve(ctx, p.redirect.path);
         const prev = p.redirect.append ? ctx.files.get(path) ?? '' : '';
@@ -368,6 +403,5 @@ export function runShell(command: string, files: { path: string; content: string
       code = 1;
     }
   }
-  const clean = output.replace(/\r/g, '');
-  return { output: clean.length > MAX_OUTPUT ? `… salida recortada …\n${clean.slice(-MAX_OUTPUT)}` : clean, exit_code: code, cwd: '/' + ctx.cwd, changes: ctx.changes };
+  return { output, code };
 }

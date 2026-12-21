@@ -4,7 +4,7 @@ import { supabaseAnon } from './mcp/supabase';
 import { RELAY_RESULT_EVENT, RELAY_RUN_EVENT, RELAY_WAIT_MS, relayChannelName, type RelayResult } from './bash-relay';
 
 const SUBSCRIBE_TIMEOUT_MS = 8_000;
-const PRESENCE_WAIT_MS = 4_000;
+const PRESENCE_WAIT_MS = 3_000;
 
 export const NO_TERMINAL_MESSAGE = 'No hay ninguna terminal abierta para este espacio. Para ejecutar node/npm, el dueño o un colaborador aprobado debe abrir https://depofmcp.lovable.app, entrar con su nombre, abrir el espacio y dejar su terminal abierta; después vuelve a intentarlo.';
 
