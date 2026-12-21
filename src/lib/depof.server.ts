@@ -141,6 +141,9 @@ export async function decideMemberRequest(spaceId: string, userName: string, dec
   return { user_name: userName, decision, status: decision === 'accept' ? 'approved' : 'rejected' };
 }
 
+// Igual que en depof: cada espacio nuevo trae readme.md (guías de webs) y la carpeta «save».
+export const STARTER_README = "# Guías de webs\n\nBienvenido a tu espacio de depof. Aquí tienes una guía rápida para crear tu web.\n\n## Archivos principales\n- `index.html`: la página de inicio de tu web. Edítalo para cambiar lo que se ve.\n- `style.css`: los estilos (colores, tamaños, fuentes). Enlázalo con `<link rel=\"stylesheet\" href=\"style.css\">`.\n- `script.js`: la lógica de la web. Enlázalo con `<script src=\"script.js\"></script>`.\n- `save/`: carpeta para guardar archivos de tus webs (copias, imágenes, versiones, recursos).\n\n## Formatos que puedes usar\n- HTML, CSS y JavaScript\n- React (`.jsx` / `.tsx`), Vue (`.vue`), Svelte (`.svelte`) y Preact\n- Python (`.py`) en el navegador\n- Next.js (con `package.json` y la carpeta `pages/` o `app/`)\n\n## Consejos\n1. Empieza por `index.html` y mira la vista previa.\n2. Usa la IA de depof para pedir cambios y revisa antes de aceptarlos.\n3. Guarda copias importantes en la carpeta `save/`.\n4. Cuando esté lista, pulsa **Publicar** para tener tu enlace.\n5. Invita colaboradores si quieres trabajar en equipo.\n\n## Guías útiles\n- HTML: https://developer.mozilla.org/es/docs/Web/HTML\n- CSS: https://developer.mozilla.org/es/docs/Web/CSS\n- JavaScript: https://developer.mozilla.org/es/docs/Web/JavaScript\n- React: https://es.react.dev/learn\n- Next.js: https://nextjs.org/docs\n";
+
 export async function createSpace(name: string, ownerName: string) {
   const cleanName = name.trim();
   const cleanOwner = ownerName.trim();
@@ -149,8 +152,12 @@ export async function createSpace(name: string, ownerName: string) {
   const { data, error } = await supabaseAnon().from('spaces').insert({ name: cleanName, owner_name: cleanOwner }).select('id,name,owner_name,domain,created_at').single();
   if (error || !data) throw new Error('No se pudo crear el espacio. Inténtalo de nuevo.');
   const space = spaceSchema.parse(data);
-  const { error: fileError } = await supabaseAnon().from('files').insert({ space_id: space.id, path: 'index.html', content: `<h1>Hola desde ${space.name}</h1>\n<p>Edita este archivo.</p>` });
-  return { space, url: `https://depof.lovable.app/space/${space.id}`, starter_file: fileError ? null : 'index.html' };
+  const { error: fileError } = await supabaseAnon().from('files').insert([
+    { space_id: space.id, path: 'index.html', content: `<h1>Hola desde ${space.name}</h1>\n<p>Edita este archivo.</p>` },
+    { space_id: space.id, path: 'readme.md', content: STARTER_README },
+  ]);
+  const { error: folderError } = await supabaseAnon().from('files').insert({ space_id: space.id, path: 'save', is_folder: true, version_initialized: false });
+  return { space, url: `https://depof.lovable.app/space/${space.id}`, starter_files: [...(fileError ? [] : ['index.html', 'readme.md']), ...(folderError ? [] : ['save/'])] };
 }
 
 export async function getSpaceRoles(spaceIds: string[], currentName: string) {
