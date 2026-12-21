@@ -37,3 +37,8 @@ export const uploadPublicImage = createServerFn({ method: 'POST' }).inputValidat
   try { return { result: await attachImageAssetFromPublicUpload(data.spaceId, data.fileName, data.mimeType, data.imageBase64, data.altText), error: null }; }
   catch (error) { return { result: null, error: error instanceof Error ? error.message : 'No se pudo subir la imagen.' }; }
 });
+export const fetchSpace = createServerFn({ method: 'GET' }).inputValidator(z.object({ spaceId: z.uuid() })).handler(async ({ data }) => {
+  const { getSpace } = await import('./depof.server');
+  try { return { space: await getSpace(data.spaceId), error: null }; }
+  catch { return { space: null, error: 'No se encontró este espacio de depof.' }; }
+});

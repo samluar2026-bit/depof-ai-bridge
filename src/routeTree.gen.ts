@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as McpZapiaRouteImport } from './routes/mcp-zapia'
+import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as UploadImageRouteImport } from './routes/upload-image'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as ApiTestWebProxyRouteImport } from './routes/api/test-web/proxy'
@@ -31,6 +32,11 @@ const McpRoute = McpRouteImport.update({
 const McpZapiaRoute = McpZapiaRouteImport.update({
   id: '/mcp-zapia',
   path: '/mcp-zapia',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerminalRoute = TerminalRouteImport.update({
+  id: '/terminal',
+  path: '/terminal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UploadImageRoute = UploadImageRouteImport.update({
@@ -65,6 +71,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/mcp': typeof McpRoute
   '/mcp-zapia': typeof McpZapiaRoute
+  '/terminal': typeof TerminalRoute
   '/upload-image': typeof UploadImageRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/api/test-web/proxy': typeof ApiTestWebProxyRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/mcp': typeof McpRoute
   '/mcp-zapia': typeof McpZapiaRoute
+  '/terminal': typeof TerminalRoute
   '/upload-image': typeof UploadImageRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/api/test-web/proxy': typeof ApiTestWebProxyRoute
@@ -86,6 +94,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/mcp': typeof McpRoute
   '/mcp-zapia': typeof McpZapiaRoute
+  '/terminal': typeof TerminalRoute
   '/upload-image': typeof UploadImageRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/api/test-web/proxy': typeof ApiTestWebProxyRoute
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
     | '/'
     | '/mcp'
     | '/mcp-zapia'
+    | '/terminal'
     | '/upload-image'
     | '/.well-known/oauth-protected-resource'
     | '/api/test-web/proxy'
@@ -108,6 +118,7 @@ export interface FileRouteTypes {
     | '/'
     | '/mcp'
     | '/mcp-zapia'
+    | '/terminal'
     | '/upload-image'
     | '/.well-known/oauth-protected-resource'
     | '/api/test-web/proxy'
@@ -118,6 +129,7 @@ export interface FileRouteTypes {
     | '/'
     | '/mcp'
     | '/mcp-zapia'
+    | '/terminal'
     | '/upload-image'
     | '/.well-known/oauth-protected-resource'
     | '/api/test-web/proxy'
@@ -129,6 +141,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   McpRoute: typeof McpRoute
   McpZapiaRoute: typeof McpZapiaRoute
+  TerminalRoute: typeof TerminalRoute
   UploadImageRoute: typeof UploadImageRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ApiTestWebProxyRoute: typeof ApiTestWebProxyRoute
@@ -157,6 +170,13 @@ declare module '@tanstack/react-router' {
       path: '/mcp-zapia'
       fullPath: '/mcp-zapia'
       preLoaderRoute: typeof McpZapiaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terminal': {
+      id: '/terminal'
+      path: '/terminal'
+      fullPath: '/terminal'
+      preLoaderRoute: typeof TerminalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/upload-image': {
@@ -201,6 +221,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   McpRoute: McpRoute,
   McpZapiaRoute: McpZapiaRoute,
+  TerminalRoute: TerminalRoute,
   UploadImageRoute: UploadImageRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
