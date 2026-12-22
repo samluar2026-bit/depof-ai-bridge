@@ -78,7 +78,7 @@ export default defineTool({
         model: typeof data.model === 'string' ? data.model : 'Qwen (Def)',
         response: typeof data.message?.content === 'string' ? data.message.content : '',
         next_tool_call: firstCall ?? null,
-        additional_calls_waiting: Math.max(0, calls.data.length - 1),
+        ignored_parallel_calls: Math.max(0, calls.data.length - 1),
         finish_reason: typeof data.finish_reason === 'string' ? data.finish_reason : null,
         usage: data.usage ?? null,
         limits: data.limits ?? null,
