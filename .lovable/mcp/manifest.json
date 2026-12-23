@@ -8,7 +8,7 @@
   "mcp": {
     "server": {
       "name": "depof-mcp",
-      "version": "1.14.0",
+      "version": "2.3.0",
       "title": "Depof MCP"
     },
     "tools": [
@@ -1410,6 +1410,170 @@
           "additionalProperties": false
         },
         "outputSchema": null
+      },
+      {
+        "name": "utilizar_def",
+        "title": "Utilizar Def (agente oficial de Depof)",
+        "description": "Conecta con el Def real de Depof mediante su Edge Function oficial. Permite hablar con Def, recibir sus llamadas de herramientas pendientes, mostrar una tarjeta de autorización, confirmar operaciones y continuar el ciclo con resultados reales. No crea otro agente.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "hablar",
+                "autorizar",
+                "continuar"
+              ],
+              "description": "hablar: pedirle trabajo al Def oficial. autorizar: confirmar que el usuario aprobó las operaciones pendientes. continuar: continuar el mismo ciclo con resultados de herramientas."
+            },
+            "user_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "Nombre de Depof del usuario."
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 12000,
+              "description": "hablar: petición que recibirá Def."
+            },
+            "messages": {
+              "type": "array",
+              "maxItems": 40,
+              "description": "continuar: historial exacto de Def, incluidos tool_calls y resultados reales de las herramientas.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "assistant",
+                      "tool"
+                    ]
+                  },
+                  "content": {
+                    "type": "string",
+                    "maxLength": 80000
+                  },
+                  "tool_call_id": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "tool_calls": {
+                    "type": "array",
+                    "maxItems": 12,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "type": {
+                          "type": "string",
+                          "const": "function"
+                        },
+                        "function": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "arguments": {
+                              "type": "string",
+                              "maxLength": 50000
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "arguments"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type",
+                        "function"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "role",
+                  "content"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "pending_tool_calls": {
+              "type": "array",
+              "maxItems": 12,
+              "description": "autorizar: llamadas exactas devueltas por Def en action=hablar/continuar.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "function"
+                  },
+                  "function": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "arguments": {
+                        "type": "string",
+                        "maxLength": 50000
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "arguments"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "type",
+                  "function"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "confirmacion_usuario": {
+              "type": "boolean",
+              "description": "autorizar: true solo después de que el usuario haya aprobado expresamente la propuesta completa."
+            }
+          },
+          "required": [
+            "action",
+            "user_name"
+          ],
+          "additionalProperties": false
+        }
       }
     ]
   }
