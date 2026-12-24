@@ -1968,6 +1968,128 @@
           ],
           "additionalProperties": false
         }
+      },
+      {
+        "name": "depof_cloudflare_redis",
+        "title": "Depof Cloudflare y Redis",
+        "description": "Usa Depof Cloudflare y Redis, la misma función del botón \"Depof Cloudflare y Redis\" del espacio en depof (mismo archivo .depof/edge.json y misma Edge Function de Cloudflare). Redis: caché de la web y de consultas GET, sesiones del visitante (depof.session) y almacenamiento clave-valor (depof.kv). Cloudflare: CDN con service worker, protección de formularios, verificación de navegador, DNS prefetch y distribución de recursos, más estado de la zona, analítica de 24 h, purga de caché y consultas DNS reales a 1.1.1.1. action=ver lee la configuración (sin user_name). action=dns consulta registros DNS (sin user_name). action=configurar activa/desactiva funciones y tiempos; action=purgar_cache purga la caché de la web; action=estado_cloudflare lee la zona y la analítica. Las acciones que cambian algo piden user_name (nombre de depof). Si user_name es el DUEÑO del espacio no hace falta autorización. Si el espacio es de otra persona (espacio público ajeno, aunque seas colaborador), cambiarlo sin permiso es vandalismo: OBLIGATORIO pedir al usuario una autorización escrita y pasar su texto exacto en autorizacion_escrita; nunca la inventes. Los cambios se aplican en la web publicada /p/{dominio}, en la vista previa y al publicar con servidor.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "ver",
+                "configurar",
+                "purgar_cache",
+                "estado_cloudflare",
+                "dns"
+              ],
+              "description": "ver: configuración actual. configurar: cambiar funciones. purgar_cache: descartar la caché guardada. estado_cloudflare: zona, ajustes y analítica de Cloudflare. dns: consultar registros DNS."
+            },
+            "space_id": {
+              "description": "UUID del espacio de Depof. Obligatorio salvo en action=dns.",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "user_name": {
+              "description": "Nombre de depof de quien hace el cambio. Obligatorio en configurar, purgar_cache y estado_cloudflare.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "autorizacion_escrita": {
+              "description": "Solo en espacios que NO son del user_name: texto exacto con el que el usuario autoriza el cambio.",
+              "type": "string",
+              "maxLength": 500
+            },
+            "cambios": {
+              "description": "configurar: solo las funciones que cambian. Ej. {\"cache\":true,\"cacheTtl\":120,\"cdn\":true}.",
+              "type": "object",
+              "properties": {
+                "cache": {
+                  "type": "boolean"
+                },
+                "cacheTtl": {
+                  "description": "Segundos (5–86400).",
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 86400
+                },
+                "sessions": {
+                  "type": "boolean"
+                },
+                "sessionTtl": {
+                  "description": "Minutos (1–10080).",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10080
+                },
+                "storage": {
+                  "type": "boolean"
+                },
+                "cdn": {
+                  "type": "boolean"
+                },
+                "protection": {
+                  "type": "boolean"
+                },
+                "challenge": {
+                  "type": "boolean"
+                },
+                "dnsPrefetch": {
+                  "type": "boolean"
+                },
+                "distribution": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "todo": {
+              "description": "configurar: activa o desactiva todas las funciones a la vez (se combina con cambios).",
+              "type": "string",
+              "enum": [
+                "activar",
+                "desactivar"
+              ]
+            },
+            "dominio": {
+              "description": "dns: dominio a consultar (por defecto depof.lovable.app).",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "tipo": {
+              "default": "A",
+              "description": "dns: tipo de registro.",
+              "type": "string",
+              "enum": [
+                "A",
+                "AAAA",
+                "CNAME",
+                "MX",
+                "TXT",
+                "NS",
+                "SOA",
+                "HTTPS"
+              ]
+            }
+          },
+          "required": [
+            "action",
+            "tipo"
+          ],
+          "additionalProperties": false
+        }
       }
     ]
   }
