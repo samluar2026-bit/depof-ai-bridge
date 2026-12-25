@@ -160,6 +160,17 @@ export async function createSpace(name: string, ownerName: string) {
   return { space, url: `https://depof.lovable.app/space/${space.id}`, starter_files: [...(fileError ? [] : ['index.html', 'readme.md']), ...(folderError ? [] : ['save/'])] };
 }
 
+// Igual que el botón «Renombrar» del inicio de depof: solo cambia spaces.name (no archivos ni dominio publicado).
+export async function renameSpace(spaceId: string, newName: string) {
+  const before = await getSpace(spaceId);
+  const clean = newName.replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!clean) throw new Error('El nuevo nombre no puede estar vacío.');
+  if (clean === before.name) return { space: before, before: before.name, changed: false };
+  const { data, error } = await supabaseAnon().from('spaces').update({ name: clean }).eq('id', spaceId).select('id,name,owner_name,domain,created_at').maybeSingle();
+  if (error || !data) throw new Error('No se pudo renombrar el espacio. Inténtalo de nuevo.');
+  return { space: spaceSchema.parse(data), before: before.name, changed: true };
+}
+
 export async function getSpaceRoles(spaceIds: string[], currentName: string) {
   const ids = z.array(z.uuid()).max(50).parse(spaceIds);
   z.string().min(1).max(80).parse(currentName);
