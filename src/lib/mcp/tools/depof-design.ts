@@ -22,22 +22,42 @@ const elementSchema = z.object({
   rotacion: z.number().finite().min(-36000).max(36000).default(0),
 });
 
-function renderItem(key: string): DesignItem {
+function sameName(a: string, b: string) {
+  return a.trim().toLocaleLowerCase('es') === b.trim().toLocaleLowerCase('es');
+}
+
+async function hasProPlan(name: string) {
+  const db = supabaseAnon();
+  const { data: spaces, error: spacesError } = await db.from('spaces').select('id,owner_name').order('created_at').limit(5000);
+  if (spacesError) throw new Error('No se pudo comprobar el plan de Depof para los objetos Pro.');
+  const ids = (spaces ?? []).filter((space) => sameName(space.owner_name, name)).map((space) => space.id);
+  if (!ids.length) return false;
+  const { data: records, error: plansError } = await db.from('files').select('content').in('space_id', ids).eq('path', '.depof/plan.json').eq('is_folder', false).limit(100);
+  if (plansError) throw new Error('No se pudo comprobar el plan de Depof para los objetos Pro.');
+  return (records ?? []).some((file) => {
+    try {
+      const record = JSON.parse(file.content ?? '') as { owner?: string; plan?: string };
+      return record.plan === 'pro' && typeof record.owner === 'string' && sameName(record.owner, name);
+    } catch { return false; }
+  });
+}
+
+function renderItem(key: string, isPro: boolean): DesignItem {
   const [rawCategory, ...rest] = key.split(':');
   if (!categoryIds.includes(rawCategory as CategoryId)) throw new Error('La clave no pertenece al catálogo de Depof Design.');
   const category = rawCategory as CategoryId;
   const searchTerm = category === 'themes' ? '' : (rest[0] ?? '');
   for (const item of iterate(category, searchTerm)) {
     if (item.key !== key) continue;
-    if (item.pro) throw new Error('Este objeto pertenece a la categoría Pro de Depof Design y requiere el plan Pro. Elige un objeto gratuito.');
+    if (item.pro && !isPro) throw new Error('Este objeto pertenece a la categoría Pro de Depof Design y requiere que tu nombre de Depof tenga el plan Pro. Elige un objeto gratuito o activa Pro desde Depof.');
     return item;
   }
   throw new Error(`No se encontró el objeto del catálogo: ${key}. Vuelve a consultar action=catalogo.`);
 }
 
-function renderElement(input: z.infer<typeof elementSchema>, index: number) {
+function renderElement(input: z.infer<typeof elementSchema>, index: number, isPro: boolean) {
   if (input.catalogo_key) {
-    const item = renderItem(input.catalogo_key);
+    const item = renderItem(input.catalogo_key, isPro);
     const html = renderToStaticMarkup(item.render(input.texto.trim()));
     const width = input.ancho ?? Math.min(item.w, PAGE_W);
     const height = input.alto ?? item.h * (width / item.w);
@@ -166,7 +186,9 @@ export default defineTool({
         throw new Error('No se guardó. Primero presenta al usuario el diseño y espera su confirmación explícita; después llama con confirmacion_usuario=true.');
       }
       if (!args.elementos?.length) throw new Error('Faltan elementos. Usa action=catalogo para elegir objetos y envía la pista previa completa en elementos.');
-      const elements = args.elementos.map(renderElement);
+      const needsPro = args.elementos.some((element) => element.catalogo_key?.startsWith('pro:'));
+      const isPro = needsPro ? await hasProPlan(userName) : false;
+      const elements = args.elementos.map((element, index) => renderElement(element, index, isPro));
       const totalHtml = elements.reduce((sum, element) => sum + element.html.length, 0);
       if (totalHtml > 900000) throw new Error('El diseño supera el límite de HTML permitido (900 KB).');
       const { pageH, html } = buildHtml(elements);
