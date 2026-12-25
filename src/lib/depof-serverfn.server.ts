@@ -108,16 +108,37 @@ export async function callDepofServerFn<T = Record<string, unknown>>(id: string,
   return (decoded && typeof decoded === 'object' && 'result' in decoded ? decoded.result : decoded) as T;
 }
 
-// Guarda una variable mediante el endpoint oficial de Depof. El valor viaja solo
-// entre servidores y nunca se incluye en la respuesta del MCP ni en GitHub.
-export async function saveDepofEnvVar(spaceId: string, userName: string, name: string, value: string) {
+// Variables del espacio mediante el endpoint oficial de Depof (/api/public/env).
+// Los valores viajan solo entre servidores y nunca se devuelven al MCP, a GitHub ni a logs.
+type EnvAction = 'crear' | 'guardar' | 'listar' | 'eliminar';
+async function depofEnv<T>(payload: { action: EnvAction; space_id: string; user_name: string; name?: string; value?: string }): Promise<T> {
   const response = await fetch(`${DEPOF_ORIGIN}/api/public/env`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ space_id: spaceId, user_name: userName, name, value }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),
   });
-  const result = await response.json().catch(() => ({})) as { ok?: boolean; name?: string; error?: string };
-  if (!response.ok || !result.ok) throw new Error(result.error ?? 'Depof no pudo guardar la variable.');
-  return { ok: true as const, name: result.name ?? name };
+  const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string } & Record<string, unknown>;
+  if (!response.ok || !result.ok) throw new Error(result.error ?? 'Depof no pudo procesar la variable.');
+  return result as T;
+}
+
+export async function saveDepofEnvVar(spaceId: string, userName: string, name: string, value: string) {
+  const r = await depofEnv<{ name?: string }>({ action: 'guardar', space_id: spaceId, user_name: userName, name, value });
+  return { ok: true as const, name: r.name ?? name };
+}
+
+export async function createDepofEnvVar(spaceId: string, userName: string, name: string, value: string) {
+  const r = await depofEnv<{ name?: string }>({ action: 'crear', space_id: spaceId, user_name: userName, name, value });
+  return { ok: true as const, name: r.name ?? name };
+}
+
+export async function deleteDepofEnvVar(spaceId: string, userName: string, name: string) {
+  await depofEnv({ action: 'eliminar', space_id: spaceId, user_name: userName, name });
+  return { ok: true as const, name };
+}
+
+export async function listDepofEnvVars(spaceId: string, userName: string) {
+  const r = await depofEnv<{ vars?: { name: string; created_at: string | null }[]; owner?: boolean }>({ action: 'listar', space_id: spaceId, user_name: userName });
+  return { vars: r.vars ?? [], owner: !!r.owner };
 }
