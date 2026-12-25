@@ -107,3 +107,17 @@ export async function callDepofServerFn<T = Record<string, unknown>>(id: string,
   if (!response.ok) throw new Error(`El servidor de depof respondió HTTP ${response.status}.`);
   return (decoded && typeof decoded === 'object' && 'result' in decoded ? decoded.result : decoded) as T;
 }
+
+// Guarda una variable mediante el endpoint oficial de Depof. El valor viaja solo
+// entre servidores y nunca se incluye en la respuesta del MCP ni en GitHub.
+export async function saveDepofEnvVar(spaceId: string, userName: string, name: string, value: string) {
+  const response = await fetch(`${DEPOF_ORIGIN}/api/public/env`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ space_id: spaceId, user_name: userName, name, value }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const result = await response.json().catch(() => ({})) as { ok?: boolean; name?: string; error?: string };
+  if (!response.ok || !result.ok) throw new Error(result.error ?? 'Depof no pudo guardar la variable.');
+  return { ok: true as const, name: result.name ?? name };
+}
