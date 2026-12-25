@@ -22,7 +22,7 @@ const elementSchema = z.object({
   rotacion: z.number().finite().min(-36000).max(36000).default(0),
 });
 
-function renderItem(key: string, text: string): DesignItem {
+function renderItem(key: string): DesignItem {
   const [rawCategory, ...rest] = key.split(':');
   if (!categoryIds.includes(rawCategory as CategoryId)) throw new Error('La clave no pertenece al catálogo de Depof Design.');
   const category = rawCategory as CategoryId;
@@ -37,7 +37,7 @@ function renderItem(key: string, text: string): DesignItem {
 
 function renderElement(input: z.infer<typeof elementSchema>, index: number) {
   if (input.catalogo_key) {
-    const item = renderItem(input.catalogo_key, input.texto);
+    const item = renderItem(input.catalogo_key);
     const html = renderToStaticMarkup(item.render(input.texto.trim()));
     const width = input.ancho ?? Math.min(item.w, PAGE_W);
     const height = input.alto ?? item.h * (width / item.w);
@@ -78,7 +78,7 @@ function buildHtml(elements: ReturnType<typeof renderElement>[]) {
   const pageH = Math.max(PAGE_H, ...elements.map((element) => element.y + element.h + 120));
   const body = elements.map((element) =>
     `<div style="position:absolute;left:${element.x}px;top:${element.y}px;width:${element.w}px;height:${element.h}px;overflow:visible"><div style="width:100%;height:100%;transform:rotate(${element.rotation ?? 0}deg);transform-origin:center center"><div style="width:${element.bw}px;height:${element.bh}px;transform:scale(${element.w / element.bw},${element.h / element.bh});transform-origin:0 0">${element.html}</div></div></div>`,
-  ).join('\\n');
+  ).join('\n');
   return { pageH, html: `<!doctype html>
 <html lang="es">
 <head>
