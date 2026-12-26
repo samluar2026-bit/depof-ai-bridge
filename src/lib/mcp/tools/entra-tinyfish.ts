@@ -28,7 +28,8 @@ function safeStreamingUrl(value: string | undefined): string | null {
     const url = new URL(value);
     const host = url.hostname.toLowerCase();
     const allowed = host === 'tinyfish.io' || host.endsWith('.tinyfish.io') ||
-      host === 'tinyfish.ai' || host.endsWith('.tinyfish.ai');
+      host === 'tinyfish.ai' || host.endsWith('.tinyfish.ai') ||
+      host.endsWith('.unikraft.app');
     return url.protocol === 'https:' && allowed ? url.toString() : null;
   } catch {
     return null;
