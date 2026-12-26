@@ -1025,7 +1025,8 @@
         "_meta": {
           "ui": {
             "resourceUri": "ui://apps/entra-tinyfish"
-          }
+          },
+          "ui/resourceUri": "ui://apps/entra-tinyfish"
         }
       },
       {
