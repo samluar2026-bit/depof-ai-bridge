@@ -1,6 +1,7 @@
 import { defineTool, ToolError } from '@lovable.dev/mcp-js';
 import { z } from 'zod';
 import { getSpace } from '../../depof.server';
+import { entraTinyFishApp } from '../apps/entra-tinyfish-view';
 
 const TINYFISH_FN = 'https://gcvxwimitqytrracyjlt.supabase.co/functions/v1/depof-tinyfish';
 
@@ -43,7 +44,7 @@ export default defineTool({
     message: z.string().trim().min(1).max(600).describe('Mensaje que se enviará a TinyFish. Para probar una web, incluye su URL y una petición como "prueba mi web y mira si hay errores".'),
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-  ui: { app: (await import('../apps/entra-tinyfish-view')).entraTinyFishApp },
+  ui: { app: entraTinyFishApp },
   handler: async ({ space_id, message }, ctx) => {
     try {
       const space = await getSpace(space_id);
