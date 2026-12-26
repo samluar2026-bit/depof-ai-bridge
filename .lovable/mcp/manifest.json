@@ -1021,7 +1021,12 @@
           ],
           "additionalProperties": false
         },
-        "outputSchema": null
+        "outputSchema": null,
+        "_meta": {
+          "ui": {
+            "resourceUri": "ui://apps/entra-tinyfish"
+          }
+        }
       },
       {
         "name": "adjuntar_una_imagen",
