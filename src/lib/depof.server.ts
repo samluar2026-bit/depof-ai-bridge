@@ -1,6 +1,7 @@
 import { supabaseAnon } from './mcp/supabase';
 import { z } from 'zod';
 import { spaceSchema, fileSchema, pathSchema } from './depof-schema';
+import { normalizeConfig, buildTransformersJs, buildTokenizersJs, chunkKnowledge, TRANSFORMERS_FILE, TOKENIZERS_FILE, BASE_MODELS, MAX_TOKENS, MAX_PETICIONES, type ModelExample } from './depofModel';
 
 const MAX_CONTENT = 1_000_000;
 
@@ -15,6 +16,53 @@ export async function getSpace(id: string) {
   if (error || !data) throw new Error('El espacio no está disponible públicamente.');
   return spaceSchema.parse(data);
 }
+
+const MODEL_MAX_KNOWLEDGE = 200_000;
+export async function trainModel(input: {
+  space_id: string; user_name: string; autorizado: boolean; nombre: string; icono?: string;
+  base_model_id: string; personalidad?: string; instrucciones?: string;
+  ejemplos?: ModelExample[]; conocimiento?: string; conocimiento_archivos?: string[];
+  max_tokens?: number; max_peticiones?: number; max_respuesta?: number;
+  mantener_tareas?: boolean; chat?: boolean; temperatura?: number;
+}) {
+  if (input.autorizado !== true) throw new Error('Guardar el modelo modifica transformers.js y tokenizers.js. Pide confirmación explícita y vuelve a llamar con autorizado=true.');
+  const space = await getSpace(input.space_id);
+  const role = (await getSpaceRoles([input.space_id], input.user_name))[input.space_id];
+  if (role !== 'owner' && role !== 'collaborator') throw new Error('Solo el dueño o un colaborador aprobado puede entrenar y guardar un modelo en este espacio.');
+  const { data: rows, error } = await supabaseAnon().from('files')
+    .select('path,content,is_folder').eq('space_id', input.space_id).eq('is_folder', false)
+    .in('path', input.conocimiento_archivos ?? []).limit(50);
+  if (error) throw new Error('No se pudieron leer los archivos de conocimiento del espacio.');
+  const selected = z.array(z.object({ path: z.string(), content: z.string().nullable() })).parse(rows ?? []);
+  const requested = input.conocimiento_archivos ?? [];
+  if (selected.length !== requested.length) throw new Error('Uno o más archivos de conocimiento no existen o no son archivos.');
+  const knowledgeText = [input.conocimiento ?? '', ...selected.map(f => f.content ?? '')].join('\n\n');
+  if (knowledgeText.length > MODEL_MAX_KNOWLEDGE) throw new Error(`El conocimiento supera el máximo de ${MODEL_MAX_KNOWLEDGE.toLocaleString('es')} caracteres.`);
+  if (!BASE_MODELS.some(m => m.id === input.base_model_id)) throw new Error('El modelo base no está en la lista oficial de Entrenar modelo de Depof.');
+  const config = normalizeConfig({
+    nombre: input.nombre, icono: input.icono, base: { id: input.base_model_id, nombre: '', dtypeWasm: '' },
+    personalidad: input.personalidad, instrucciones: input.instrucciones,
+    ejemplos: input.ejemplos ?? [], conocimiento: chunkKnowledge(knowledgeText),
+    conocimientoArchivos: requested, maxTokens: input.max_tokens ?? MAX_TOKENS,
+    maxPeticiones: input.max_peticiones ?? MAX_PETICIONES, maxRespuesta: input.max_respuesta ?? 256,
+    mantenerTareas: input.mantener_tareas ?? false, chat: input.chat ?? true,
+    temperatura: input.temperatura ?? 0.7,
+  });
+  const transformers = buildTransformersJs(config);
+  const tokenizers = buildTokenizersJs(config);
+  await saveTerminalFile(input.space_id, TOKENIZERS_FILE, tokenizers);
+  await saveTerminalFile(input.space_id, TRANSFORMERS_FILE, transformers);
+  return {
+    space_id: space.id, space_name: space.name, owner_name: space.owner_name,
+    model_name: config.nombre, base_model: config.base.id,
+    files_saved: [TOKENIZERS_FILE, TRANSFORMERS_FILE],
+    knowledge_chunks: config.conocimiento.length,
+    limits: { max_tokens: config.maxTokens, max_requests: config.maxPeticiones, max_response_tokens: config.maxRespuesta },
+    chat_enabled: config.chat,
+    message: 'Modelo creado con el mismo generador de Entrenar modelo de Depof. Los archivos se guardaron en el espacio; para mostrar el chat flotante en la web, importa transformers.js siguiendo el flujo de Importar de Depof.',
+  };
+}
+
 export async function deleteOwnedSpace(spaceId: string, userName: string) {
   z.uuid().parse(spaceId);
   const cleanName = z.string().trim().min(1).max(80).parse(userName);
