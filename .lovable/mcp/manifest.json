@@ -1396,9 +1396,13 @@
               "type": "string",
               "enum": [
                 "publicar",
-                "estado"
+                "estado",
+                "crear_variable",
+                "guardar_variable",
+                "eliminar_variable",
+                "listar_variables"
               ],
-              "description": "publicar: inicia la publicación. estado: consulta una publicación ya iniciada."
+              "description": "publicar: inicia Node.js (modo=node) o GitHub + Vercel (modo=vercel). estado: consulta una publicación Vercel. crear_variable: crea una variable nueva. guardar_variable: crea o actualiza una variable. eliminar_variable: borra una variable por nombre. listar_variables: devuelve solo nombres y fechas."
             },
             "space_id": {
               "type": "string",
@@ -1450,6 +1454,18 @@
               ],
               "default": "vercel",
               "description": "Para action=publicar. node reutiliza el ejecutor Node.js/WebContainer oficial de Depof en /node/{space_id}; vercel publica Next.js con GitHub + Vercel."
+            },
+            "nombre_variable": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Para crear_variable, guardar_variable o eliminar_variable: nombre de la variable en MAYÚSCULAS, por ejemplo OPENROUTER_API_KEY."
+            },
+            "valor_variable": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000,
+              "description": "Para crear_variable o guardar_variable: valor secreto. Se envía al servidor oficial y nunca se devuelve."
             }
           },
           "required": [
