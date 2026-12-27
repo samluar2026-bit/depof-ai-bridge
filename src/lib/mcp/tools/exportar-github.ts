@@ -2,7 +2,6 @@ import { defineTool, ToolError } from '@lovable.dev/mcp-js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { getSpace, loadSpaceSources } from '../../depof.server';
-import { exportarGithubApp } from '../apps/exportar-github-view';
 
 const FN = 'https://gcvxwimitqytrracyjlt.supabase.co/functions/v1/depof-github-export';
 const REDIRECT_URI = 'https://depof.lovable.app/github/callback';
@@ -10,7 +9,7 @@ const REDIRECT_URI = 'https://depof.lovable.app/github/callback';
 export default defineTool({
   name: 'exportar_github',
   title: 'Exportar espacio a GitHub',
-  description: 'Exporta un espacio de Depof a un repositorio nuevo en la cuenta GitHub del usuario. action=autorizar genera un enlace OAuth y un state temporal; el usuario autoriza y copia el código y state que muestra /github/callback. Luego action=exportar comprueba ambos valores, lee todos los archivos del espacio y crea el repositorio. Requiere autorizado=true después de confirmación explícita. Los secretos OAuth permanecen en la Edge Function oficial de Depof y el token se revoca al terminar.',
+  description: 'Exporta un espacio completo de Depof a un repositorio nuevo de GitHub. Capacidad: iniciar autorización OAuth, validar el state del callback, elegir nombre y visibilidad del repositorio, leer los archivos del espacio y transferir texto y archivos binarios conservados como base64. Flujo: action=autorizar devuelve el enlace oficial de GitHub y el state; después de autorizar, action=exportar valida code y code_state, exige confirmación explícita mediante autorizado=true y crea el repositorio. Devuelve propietario, nombre, URL y cantidad de archivos exportados. Usa la Edge Function oficial de Depof; los secretos OAuth permanecen en Supabase y el token se revoca al terminar. No exporta secretos ni archivos .env.',
   inputSchema: {
     action: z.enum(['autorizar', 'exportar']).describe('autorizar: genera el enlace OAuth. exportar: crea el repositorio después de autorizar.'),
     space_id: z.uuid().describe('UUID del espacio de Depof.'),
@@ -22,7 +21,6 @@ export default defineTool({
     autorizado: z.boolean().default(false).describe('Debe ser true solo después de que el usuario confirme explícitamente la creación del repositorio.'),
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-  ui: { app: exportarGithubApp },
   handler: async ({ action, space_id, action_state, code, code_state, nombre_repo, privado, autorizado }) => {
     try {
       const space = await getSpace(space_id);
