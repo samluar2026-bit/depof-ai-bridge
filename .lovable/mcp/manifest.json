@@ -1381,7 +1381,7 @@
       {
         "name": "publicar_con_servidor",
         "title": "Publicar con servidor",
-        "description": "Publica un espacio Next.js de depof con servidor real, igual que el botón «Publicar con servidor» de depof: sube el proyecto a GitHub, lo conecta con Vercel, espera la compilación y devuelve el enlace público https://{dominio}.vercel.app. INSTRUCCIONES ANTES DE PUBLICAR: 1) el espacio debe ser Next.js: si no lo es, usa copila_nextjs action=crear; 2) ejecuta copila_nextjs action=compilar y corrige todos los errores; 3) pide al usuario que confirme la publicación, el dominio y su user_name (dueño o colaborador aprobado). Esta herramienta vuelve a compilar y no publica si hay errores. Si responde estado=pendiente o compilando, llama con action=estado, el mismo project_id y started_at hasta obtener el enlace.",
+        "description": "Publica con el mismo sistema de Depof. modo=node reutiliza el ejecutor Node.js/WebContainer ya existente en https://depof.lovable.app/node/{space_id}?full=1: valida el proyecto, instala dependencias y arranca el servidor en el navegador del visitante; no crea otro runtime ni es un despliegue persistente en Vercel. modo=vercel publica proyectos Next.js mediante GitHub + Vercel. Para Vercel: usa copila_nextjs action=crear si hace falta, ejecuta action=compilar y corrige errores; solicita dominio. Para Node.js: el espacio debe incluir package.json válido y un script dev/start o un servidor que el ejecutor oficial pueda detectar. En ambos modos pide confirmación explícita y user_name del dueño o colaborador aprobado; autorizado=true solo tras confirmación. action=estado aplica a una publicación Vercel ya iniciada (mismo project_id y started_at). También gestiona variables secretas en el servidor oficial de Depof: crear_variable, guardar_variable, eliminar_variable (irreversible, confirma antes) y listar_variables (solo nombres, nunca valores). Crear, guardar y eliminar son solo para el dueño y requieren autorización explícita. La publicación Vercel aplica DepofEnv automáticamente; no subas secretos a GitHub ni crees archivos .env.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -1413,7 +1413,7 @@
               "description": "Nombre de depof del dueño o de un colaborador aprobado."
             },
             "dominio": {
-              "description": "Para publicar: nombre del dominio en Vercel, por ejemplo mi-web (queda mi-web.vercel.app).",
+              "description": "Solo para modo=vercel: nombre del dominio en Vercel, por ejemplo mi-web.",
               "type": "string",
               "minLength": 1,
               "maxLength": 120
@@ -1425,7 +1425,7 @@
             },
             "esperar_segundos": {
               "default": 45,
-              "description": "Para publicar: segundos que se espera a Vercel antes de responder.",
+              "description": "Solo para modo=vercel: segundos que se espera a Vercel antes de responder.",
               "type": "integer",
               "minimum": 0,
               "maximum": 50
@@ -1441,6 +1441,15 @@
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991
+            },
+            "modo": {
+              "type": "string",
+              "enum": [
+                "node",
+                "vercel"
+              ],
+              "default": "vercel",
+              "description": "Para action=publicar. node reutiliza el ejecutor Node.js/WebContainer oficial de Depof en /node/{space_id}; vercel publica Next.js con GitHub + Vercel."
             }
           },
           "required": [
