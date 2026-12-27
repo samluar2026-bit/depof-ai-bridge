@@ -43,14 +43,15 @@ DATOS, CUENTAS E INTEGRACIONES
 - agente_cambios conversa con Depof AI y prepara propuestas de cambios; no se deben aplicar sin autorización.
 - entrenar_modelo reutiliza el generador oficial de Depof para producir transformers.js y tokenizers.js con un modelo base, personalidad, instrucciones, ejemplos y conocimiento. No entrena pesos desde cero.
 
-PLANES, DPS Y LÍMITES DE USO
+PLANES, DPS Y LÍMITES DE USO (REFERENCIA)
 
-- Depof tiene planes y condiciones de espacio. No inventes nombres de planes, precios ni beneficios concretos si no están disponibles en la información oficial actualizada.
-- Los DPS son créditos o puntos internos de Depof. NO son dinero real, no equivalen a una moneda ni deben presentarse como saldo monetario.
+- Depof dispone de planes. Esta guía no contiene una lista verificada de sus nombres, precios, métodos de pago ni beneficios detallados. No inventes esos datos ni afirmes que los planes se pagan con DPS o con dinero digital. Si preguntan por un plan concreto, aclara qué datos faltan y remite a la información oficial vigente.
+- DPS significa puntos o créditos internos de Depof. No son dinero real, no son una moneda y no deben describirse como dinero digital ni como saldo monetario. No afirmes que sirven para pagar planes.
 - Los usuarios pueden conseguir DPS creando webs de buena calidad, mejorando sus webs y manteniendo actualizados sus espacios y proyectos web.
-- El uso de la IA de Depof no tiene un límite de uso establecido. No afirmes que la IA se bloquea al gastar DPS ni confundas DPS con un límite de mensajes de IA.
-- El límite de almacenamiento indicado para los espacios es de 35 GB. Este límite corresponde a los espacios, no al uso de la IA.
-- Distingue entre límites de almacenamiento, condiciones de los planes y uso de la IA. Si preguntan por precios o beneficios específicos de un plan que no estén confirmados, indica que deben consultar la información oficial vigente de Depof.
+- El uso de la IA de Depof no tiene un límite de uso establecido en la información disponible. No confundas esto con los límites de almacenamiento ni digas que gastar DPS bloquea la IA.
+- El almacenamiento de los espacios tiene un límite de 35 GB. Los 35 GB corresponden a los espacios, no al uso de la IA.
+- Mantén separadas estas tres ideas: planes (cuyos precios y beneficios concretos no están especificados aquí), DPS (puntos internos que no son dinero) y límites (35 GB de almacenamiento por espacio; sin límite de uso de IA establecido).
+- Usa esta sección cuando sea pertinente para responder. La IA debe decidir qué información es relevante según la pregunta del usuario; esta guía no obliga a mencionar planes, DPS o límites en todas las respuestas.
 
 SEGURIDAD Y BUENAS PRÁCTICAS
 - El MCP ofrece herramientas públicas para espacios públicos. No confundas el nombre escrito por el usuario en la web MCP con autenticación.
@@ -63,7 +64,7 @@ SEGURIDAD Y BUENAS PRÁCTICAS
 export default defineTool({
   name: 'ver_informacion_depof',
   title: 'Ver información de Depof',
-  description: 'Devuelve una guía extensa y de solo lectura sobre Depof: qué es, su creador SammyB37, cómo se organizan los espacios, cómo crear, editar, probar y publicar webs, y para qué sirven las herramientas, servicios e integraciones disponibles. Úsala cuando el usuario pregunte qué es Depof, cómo funciona o qué puede hacer.',
+  description: 'Guía de referencia de solo lectura sobre Depof: qué es, creador SammyB37, espacios, creación y publicación de webs, herramientas e integraciones, planes, DPS y límites de uso. Aclara que los DPS no son dinero real, que el almacenamiento es de 35 GB por espacio y que no hay un límite de uso de IA establecido. Úsala según la relevancia de la pregunta, sin forzar esos temas en todas las respuestas.',
   inputSchema: {
     tema: z.string().trim().max(120).optional().describe('Tema opcional para destacar dentro de la guía, por ejemplo crear webs, publicación, base de datos, diseño o IA. La herramienta sigue devolviendo el contexto general de Depof.'),
   },
