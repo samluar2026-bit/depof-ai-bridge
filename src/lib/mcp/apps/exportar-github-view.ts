@@ -1,6 +1,6 @@
 import { defineApp } from '@lovable.dev/mcp-js';
 
-const html = String.raw\`<!doctype html>
+const html = String.raw`<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -84,7 +84,7 @@ a{display:inline-block;color:#39d98a;text-decoration:none;border:1px solid #287d
  .catch(()=>window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*'));
 })();
 </script>
-</body></html>\`;
+</body></html>`;
 
 export const exportarGithubApp = defineApp({
   name: 'exportar-github',
