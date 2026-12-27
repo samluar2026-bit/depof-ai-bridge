@@ -123,3 +123,35 @@
 }
 
 @layer base { button:not(:disabled), summary { cursor: pointer; } button:disabled { cursor: not-allowed; } :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; } body { margin: 0; font-family: system-ui, sans-serif; } }
+
+
+/* Brillo menta animado solo para tarjetas de herramientas avanzadas. */
+.advanced-tool-glow {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.advanced-tool-glow::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 8%;
+  right: 8%;
+  top: -55%;
+  height: 48%;
+  pointer-events: none;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse, oklch(0.82 0.17 150 / 0.19), transparent 72%);
+  filter: blur(15px);
+  animation: advanced-card-glow 5.5s ease-in-out infinite alternate;
+}
+
+@keyframes advanced-card-glow {
+  from { transform: translateY(0); opacity: 0.45; }
+  to { transform: translateY(310%); opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advanced-tool-glow::before { animation: none; }
+}
