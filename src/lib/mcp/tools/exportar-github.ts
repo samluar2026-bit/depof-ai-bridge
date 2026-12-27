@@ -2,7 +2,6 @@ import { defineTool, ToolError } from '@lovable.dev/mcp-js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { getSpace, loadSpaceSources } from '../../depof.server';
-import { exportarGithubApp } from '../apps/exportar-github-view';
 
 const FN = 'https://gcvxwimitqytrracyjlt.supabase.co/functions/v1/depof-github-export';
 const REDIRECT_URI = 'https://depof.lovable.app/github/callback';
@@ -22,7 +21,6 @@ export default defineTool({
     autorizado: z.boolean().default(false).describe('Debe ser true solo después de que el usuario confirme explícitamente la creación del repositorio.'),
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-  ui: { app: exportarGithubApp },
   handler: async ({ action, space_id, action_state, code, code_state, nombre_repo, privado, autorizado }) => {
     try {
       const space = await getSpace(space_id);
