@@ -1,6 +1,6 @@
 import { defineApp } from '@lovable.dev/mcp-js';
 
-const html = String.raw\`<!doctype html>
+const html = String.raw`<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -97,7 +97,7 @@ small{display:block;color:#91a2b9;font-size:11px;margin-top:5px}
 })();
 </script>
 </body>
-</html>\`;
+</html>`;
 
 export const exportarGithubApp = defineApp({
   name: 'exportar-github',
