@@ -1,6 +1,6 @@
 import { defineTool, ToolError } from '@lovable.dev/mcp-js';
 import { z } from 'zod';
-import { BASE_MODELS, MAX_TOKENS, MAX_PETICIONES } from '../../lib/depofModel';
+import { BASE_MODELS, MAX_TOKENS, MAX_PETICIONES } from '../../depofModel';
 import { trainModel } from '../../depof.server';
 
 const baseModelIds = BASE_MODELS.map(model => model.id) as [string, ...string[]];
