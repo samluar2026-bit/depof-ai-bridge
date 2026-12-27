@@ -15,6 +15,22 @@ export async function getSpace(id: string) {
   if (error || !data) throw new Error('El espacio no está disponible públicamente.');
   return spaceSchema.parse(data);
 }
+export async function deleteOwnedSpace(spaceId: string, userName: string) {
+  z.uuid().parse(spaceId);
+  const cleanName = z.string().trim().min(1).max(80).parse(userName);
+  const space = await getSpace(spaceId);
+  if (space.owner_name.trim().toLocaleLowerCase('es') !== cleanName.toLocaleLowerCase('es')) {
+    throw new Error(`El espacio "${space.name}" pertenece a "${space.owner_name}", no a "${cleanName}". Solo su dueño puede borrarlo.`);
+  }
+  const filesResult = await supabaseAnon().from('files').delete().eq('space_id', spaceId);
+  if (filesResult.error) throw new Error('No se pudieron borrar los archivos del espacio; el espacio se conservó.');
+  const membersResult = await supabaseAnon().from('members').delete().eq('space_id', spaceId);
+  if (membersResult.error) throw new Error('No se pudieron borrar los colaboradores del espacio; el espacio se conservó.');
+  const spaceResult = await supabaseAnon().from('spaces').delete().eq('id', spaceId).eq('owner_name', space.owner_name).select('id').maybeSingle();
+  if (spaceResult.error || !spaceResult.data) throw new Error('No se pudo confirmar el borrado del espacio.');
+  return { space_id: spaceId, name: space.name, owner_name: space.owner_name, deleted: true };
+}
+
 export async function listFiles(spaceId: string, offset = 0) {
   await getSpace(spaceId);
   const { data, error } = await supabaseAnon().from('files').select('id,space_id,path,is_folder,updated_at').eq('space_id', spaceId).order('path').range(offset, offset + 99);
