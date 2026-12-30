@@ -1,2 +1,3 @@
-// Public configuration copied from depof .env.production. Never add privileged keys here.
-export const depofConfig = {"url": "https://c--afdc45a6-7300-4b4e-8003-17af3331f7d3-prod.lovable.cloud", "publishableKey": "sb_publishable_5oUm4kow-0LZM92HJguiuw_5zBBpwHh"};
+// Configuración pública de depof: su base INDEPENDIENTE (la oficial de Lovable Cloud dejó de responder).
+// Nunca añadir claves privilegiadas aquí.
+export const depofConfig = {"url": "https://gcvxwimitqytrracyjlt.supabase.co", "publishableKey": "sb_publishable_QKh21pteda4AGgpd2Y3Kkw_1gfc_1rh"};
