@@ -214,7 +214,7 @@ export async function createSpace(name: string, ownerName: string) {
   if (!cleanName || !cleanOwner) throw new Error('El nombre del espacio y el del dueño no pueden estar vacíos.');
   // Same as depof's "Crear espacio": the owner is the depof display name, and a starter index.html is added.
   const { data, error } = await supabaseAnon().from('spaces').insert({ name: cleanName, owner_name: cleanOwner }).select('id,name,owner_name,domain,created_at').single();
-  if (error || !data) throw new Error('No se pudo crear el espacio. Inténtalo de nuevo.');
+  if (error || !data) throw new Error('No se pudo crear el espacio: ' + (error?.message ?? 'sin datos'));
   const space = spaceSchema.parse(data);
   const { error: fileError } = await supabaseAnon().from('files').insert([
     { space_id: space.id, path: 'index.html', content: `<h1>Hola desde ${space.name}</h1>\n<p>Edita este archivo.</p>` },
