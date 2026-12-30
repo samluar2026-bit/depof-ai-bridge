@@ -58,3 +58,11 @@ describe('built-in node', () => {
     expect((await runShell('npm -v && npm init -y', files)).changes.written.has('package.json')).toBe(true);
   });
 });
+
+describe('npx integrado', () => {
+  it('explica qué programas necesitan node completo y pide un paquete', async () => {
+    expect((await runShell('npx vite', files)).output).toContain('necesita node completo');
+    expect((await runShell('npx create-vite app', files)).exit_code).toBe(1);
+    expect((await runShell('npx', files)).output).toContain('Uso: npx');
+  });
+});

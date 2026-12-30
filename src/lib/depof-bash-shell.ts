@@ -2,7 +2,7 @@
 // It runs common bash commands over a space's files in memory (no Linux process),
 // then reports the file changes so the caller can save them to depof with version history.
 // node and npm are built in (see node-runtime.ts), so they work without any open browser.
-import { runNode, runNpm, npx, type Vfs } from './node-runtime';
+import { runNode, runNpm, npx, runBin, type Vfs } from './node-runtime';
 import { assertDepofFileSize } from './depof-limits';
 
 export type ShellChanges = { written: Map<string, string>; deleted: Set<string>; folders: Set<string> };
@@ -329,11 +329,16 @@ async function run(ctx: Ctx, argv: string[], stdin: string | null): Promise<Out>
     case 'false': return { out: '', code: 1 };
     case 'node': return runNode(runtimeCtx(ctx), args, stdin);
     case 'npm': case 'pnpm': case 'yarn': return runNpm(runtimeCtx(ctx), cmd, args);
-    case 'npx': case 'bunx': return npx(args);
+    case 'npx': case 'bunx': return npx(args, runtimeCtx(ctx), stdin);
     case 'exit': return { out: '', code: parseInt(args[0] ?? '0', 10) || 0 };
     case 'bun': case 'python': case 'python3': case 'pip': case 'pip3': case 'git': case 'curl': case 'wget': case 'sudo': case 'bash': case 'sh': case 'apt': case 'apt-get':
       throw new Error(`${cmd}: no disponible en el MCP (no hay Linux real). node y npm sí funcionan.`);
-    default: throw new Error(`${cmd}: comando no encontrado. Escribe help para ver los comandos.`);
+    default: {
+      // Programas de los paquetes del proyecto (tsc, prettier, eslint…), como hace npm con node_modules/.bin.
+      const viaBin = await runBin(runtimeCtx(ctx), cmd ?? "", args, stdin).catch(() => null);
+      if (viaBin) return viaBin;
+      throw new Error(`${cmd}: comando no encontrado. Escribe help para ver los comandos.`);
+    }
   }
 }
 

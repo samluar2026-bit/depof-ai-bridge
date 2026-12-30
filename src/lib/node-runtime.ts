@@ -154,7 +154,7 @@ function depsOf(fs: Vfs, cwd: string): Record<string, string> {
 }
 
 // ---------- módulos ----------
-const BUILTINS = new Set(['fs', 'fs/promises', 'path', 'path/posix', 'os', 'util', 'events', 'process', 'assert', 'url', 'crypto', 'timers', 'timers/promises', 'readline', 'buffer', 'child_process', 'http', 'https', 'net', 'stream', 'zlib', 'worker_threads', 'module', 'string_decoder', 'querystring']);
+const BUILTINS = new Set(['fs', 'fs/promises', 'path', 'path/posix', 'os', 'util', 'events', 'process', 'assert', 'assert/strict', 'util/types', 'stream/promises', 'tty', 'url', 'crypto', 'timers', 'timers/promises', 'readline', 'buffer', 'child_process', 'http', 'https', 'net', 'stream', 'zlib', 'worker_threads', 'module', 'string_decoder', 'querystring']);
 type ModKind = 'builtin' | 'cjs' | 'esm' | 'json';
 type ModRec = { id: string; kind: ModKind; code: string; filename: string; deps: Map<string, string> };
 
@@ -181,6 +181,19 @@ function analyze(code: string, preferEsm: boolean): { esm: boolean; specs: strin
     }
   });
   return { esm, specs: [...specs] };
+}
+
+/** process.stdout / stderr con la forma de un stream (on, once, end…) para programas de npm. */
+function streamShim(write: (s: string) => void, extra: Record<string, unknown>) {
+  const self: Record<string, unknown> = {
+    ...extra, writable: true,
+    write: (c: unknown, enc?: unknown, cb?: unknown) => { write(typeof c === 'string' ? c : c instanceof Uint8Array ? new TextDecoder().decode(c) : String(c)); const f = typeof enc === 'function' ? enc : cb; if (typeof f === 'function') (f as () => void)(); return true; },
+    end: (c?: unknown) => { if (c !== undefined && c !== null) write(String(c)); return self; },
+    getWindowSize: () => [80, 24], hasColors: () => false, getColorDepth: () => 1, cursorTo: () => true, moveCursor: () => true, clearLine: () => true, clearScreenDown: () => true,
+  };
+  for (const k of ['on', 'once', 'off', 'addListener', 'removeListener', 'removeAllListeners', 'prependListener', 'setMaxListeners', 'cork', 'uncork', 'setEncoding', 'setDefaultEncoding']) self[k] = () => self;
+  self['emit'] = () => false; self['listenerCount'] = () => 0; self['listeners'] = () => [];
+  return self;
 }
 
 class Loader {
@@ -220,9 +233,10 @@ class Loader {
     const name = spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0] ?? spec;
     const sub = spec.slice(name.length);
     if (!validName(name)) throw codeError(`Cannot find module '${spec}'`, 'MODULE_NOT_FOUND');
-    const range = depsOf(this.fs, this.projectDir)[name] ?? 'latest';
+    const inNodeModules = from.startsWith('file:node_modules/');
+    const range = (inNodeModules ? depsOf(this.fs, pathModule.dirname('/' + from.slice(5)).slice(1))[name] : undefined) ?? depsOf(this.fs, this.projectDir)[name] ?? 'latest';
     const version = /^(npm:|file:|git|http|link:|workspace:)/.test(range) ? 'latest' : range;
-    return 'url:' + ESM_CDN + `${name}@${encodeURIComponent(version)}${sub}?target=es2022`;
+    return 'url:' + ESM_CDN + `${name}@${encodeURIComponent(version)}${sub}?target=${inNodeModules ? 'node' : 'es2022'}`;
   }
 
   async load(id: string): Promise<void> {
@@ -244,7 +258,15 @@ class Loader {
         this.mods.set(cur, rec);
       } else {
         const url = cur.slice(4);
-        const res = await fetch(url, { redirect: 'follow' });
+        let res = await fetch(url, { redirect: 'follow' });
+        // esm.sh responde 500/502 mientras compila un paquete por primera vez: se reintenta.
+        for (let attempt = 1; attempt <= 3 && res.status >= 500; attempt++) { await new Promise(r => setTimeout(r, 700 * attempt)); res = await fetch(url, { redirect: 'follow' }); }
+        // Programas sin extensión (bin/uuid…): esm.sh no los sirve; se usa el archivo original de jsDelivr.
+        if (res.status === 404 && url.startsWith(ESM_CDN) && /\?target=node$/.test(url)) {
+          const raw = url.replace(ESM_CDN, 'https://cdn.jsdelivr.net/npm/').replace(/\?target=node$/, '');
+          const alt = await fetch(raw, { redirect: 'follow' });
+          if (alt.ok) res = alt;
+        }
         if (!res.ok) throw codeError(res.status === 404 ? `Cannot find package '${url.replace(ESM_CDN, '').split('?')[0]}' (no existe en npm)` : `No se pudo descargar ${url} (HTTP ${res.status})`, 'MODULE_NOT_FOUND');
         code = await res.text();
         this.bytes += code.length;
@@ -342,7 +364,7 @@ function walkScoped(node: unknown, visit: (n: Node, inFunction: boolean) => void
 class ExitSignal { constructor(public code: number) {} }
 
 // ---------- node ----------
-export async function runNode(ctx: RuntimeCtx, args: string[], stdin: string | null): Promise<Out> {
+export async function runNode(ctx: RuntimeCtx, args: string[], stdin: string | null, binLabel?: string): Promise<Out> {
   const first = args[0];
   if (!args.length) return { out: 'node: el modo interactivo (REPL) no está disponible. Usa node archivo.js, node -e "código" o node -p "expresión".\n', code: 1 };
   if (first === '-v' || first === '--version') return { out: NODE_VERSION + '\n', code: 0 };
@@ -368,6 +390,10 @@ export async function runNode(ctx: RuntimeCtx, args: string[], stdin: string | n
     for (const s of a.specs) { try { rec.deps.set(s, loader.resolve(s, rec.id)); } catch { /* informado al ejecutar */ } }
     entryId = rec.id;
     for (const d of rec.deps.values()) await loader.load(d).catch(e => { throw e; });
+  } else if (/^https?:\/\//.test(entryFile!)) {
+    // Programa de un paquete npm (npx / scripts de package.json): se carga desde esm.sh.
+    entryId = 'url:' + entryFile!;
+    try { await loader.load(entryId); } catch (e) { return { out: `${e instanceof Error ? e.message : String(e)}\n`, code: 1 }; }
   } else {
     const file = loader.resolveFile(pathModule.resolve(currentCwd, entryFile!));
     if (!file) return { out: `node:internal/modules/cjs/loader\n  throw err;\nError: Cannot find module '${pathModule.resolve(currentCwd, entryFile!)}'\n  code: 'MODULE_NOT_FOUND'\n`, code: 1 };
@@ -401,7 +427,7 @@ export async function runNode(ctx: RuntimeCtx, args: string[], stdin: string | n
   };
   const stdinText = stdin ?? '';
   const processShim: Record<string, unknown> = {
-    argv: ['/usr/local/bin/node', entryFile ? pathModule.resolve(currentCwd, entryFile) : '[eval]', ...scriptArgs], argv0: 'node', execArgv: [],
+    argv: ['/usr/local/bin/node', entryFile ? (/^https?:/.test(entryFile) ? '/node_modules/.bin/' + (binLabel ?? 'bin') : pathModule.resolve(currentCwd, entryFile)) : '[eval]', ...scriptArgs], argv0: 'node', execArgv: [],
     env: { NODE_ENV: 'development', HOME: '/', PATH: '/usr/local/bin:/usr/bin:/bin', PWD: currentCwd, USER: 'depof' },
     platform: 'linux', arch: 'x64', version: NODE_VERSION, versions: { node: NODE_VERSION.slice(1), v8: '11.3', npm: NPM_VERSION }, pid: 42, ppid: 1, title: 'node', release: { name: 'node' },
     cwd: () => currentCwd, chdir: (d: string) => { const p = toSpacePath(d); if (!ctx.fs.isDir(p)) throw codeError(`ENOENT: no such file or directory, chdir '${d}'`, 'ENOENT'); currentCwd = '/' + p; },
@@ -409,8 +435,22 @@ export async function runNode(ctx: RuntimeCtx, args: string[], stdin: string | n
     exitCode: undefined, nextTick: (fn: (...a: unknown[]) => void, ...a: unknown[]) => queueMicrotask(() => guard(fn as (...x: unknown[]) => unknown, a)),
     hrtime: Object.assign((prev?: [number, number]) => { const t = performance.now(); const s = Math.floor(t / 1000); const ns = Math.floor((t % 1000) * 1e6); return prev ? [s - prev[0], ns - prev[1]] : [s, ns]; }, { bigint: () => BigInt(Math.floor(performance.now() * 1e6)) }),
     uptime: () => performance.now() / 1000, memoryUsage: () => ({ rss: 30e6, heapTotal: 20e6, heapUsed: 10e6, external: 0, arrayBuffers: 0 }),
-    stdout: { write: (s: unknown) => { write(String(s)); return true; }, isTTY: false, columns: 80 }, stderr: { write: (s: unknown) => { write(String(s)); return true; }, isTTY: false },
-    stdin: { isTTY: false, on: (ev: string, fn: (d?: string) => void) => { if (ev === 'data' && stdinText) sTimeout(() => fn(stdinText)); if (ev === 'end') sTimeout(() => fn()); } },
+    stdout: streamShim(write, { isTTY: false, columns: 80, fd: 1 }), stderr: streamShim(write, { isTTY: false, fd: 2 }),
+    stdin: (() => {
+      let consumed = false;
+      const st: Record<string, unknown> = { isTTY: false, fd: 0, readable: true };
+      const on = (ev: string, fn: (d?: string) => void) => {
+        if (ev === 'data' && stdinText) sTimeout(() => fn(stdinText));
+        if (ev === 'readable') sTimeout(() => fn());
+        if (ev === 'end' || ev === 'close') sTimeout(() => fn(), 1);
+        return st;
+      };
+      Object.assign(st, { on, once: on, addListener: on, off: () => st, removeListener: () => st, removeAllListeners: () => st, setEncoding: () => st, resume: () => st, pause: () => st, unref: () => st, ref: () => st, setRawMode: () => st,
+        read: () => { if (consumed || !stdinText) return null; consumed = true; return stdinText; },
+        pipe: (dest: { write?: (s: string) => void; end?: () => void }) => { sTimeout(() => { if (stdinText) dest.write?.(stdinText); dest.end?.(); }); return dest; },
+        [Symbol.asyncIterator]: async function* () { if (stdinText) yield stdinText; } });
+      return st;
+    })(),
     on: () => processShim, once: () => processShim, off: () => processShim, emit: () => false, emitWarning: (w: unknown) => write(`(node) Warning: ${String(w)}\n`),
   };
 
@@ -418,7 +458,7 @@ export async function runNode(ctx: RuntimeCtx, args: string[], stdin: string | n
   const builtins: Record<string, unknown> = {
     fs: fsShim, 'fs/promises': fsShim.promises, path: pathModule, 'path/posix': pathModule, process: processShim, util: makeUtil(), events: makeEvents(),
     os: { EOL: '\n', platform: () => 'linux', type: () => 'Linux', arch: () => 'x64', release: () => '6.1.0', hostname: () => 'depof', homedir: () => '/', tmpdir: () => '/tmp', cpus: () => [{ model: 'depof', speed: 0, times: {} }], totalmem: () => 512e6, freemem: () => 256e6, userInfo: () => ({ username: 'depof', homedir: '/' }), networkInterfaces: () => ({}), uptime: () => 0 },
-    assert: makeAssert(), url: { URL, URLSearchParams, fileURLToPath: (u: string | URL) => new URL(String(u)).pathname, pathToFileURL: (p: string) => new URL('file://' + pathModule.resolve(p)) },
+    assert: makeAssert(), 'assert/strict': makeAssert(), tty: { isatty: () => false, WriteStream: function WriteStream() { /* sin TTY */ }, ReadStream: function ReadStream() { /* sin TTY */ } }, url: { URL, URLSearchParams, fileURLToPath: (u: string | URL) => new URL(String(u)).pathname, pathToFileURL: (p: string) => new URL('file://' + pathModule.resolve(p)) },
     crypto: { randomUUID: () => crypto.randomUUID(), getRandomValues: <T extends ArrayBufferView>(a: T) => crypto.getRandomValues(a as unknown as Uint8Array) as unknown as T, randomInt: (a: number, b?: number) => { const [min, max] = b === undefined ? [0, a] : [a, b]; return min + Math.floor(Math.random() * (max - min)); }, webcrypto: crypto, subtle: crypto.subtle },
     timers: { setTimeout: sTimeout, setInterval: sInterval, clearTimeout: sClear, clearInterval: sClear, setImmediate: (fn: (...a: unknown[]) => unknown, ...a: unknown[]) => sTimeout(fn, 0, ...a) },
     'timers/promises': { setTimeout: (ms: number, v?: unknown) => new Promise(r => sTimeout(() => r(v), ms)), setImmediate: (v?: unknown) => new Promise(r => sTimeout(() => r(v), 0)) },
@@ -505,7 +545,7 @@ export async function runNode(ctx: RuntimeCtx, args: string[], stdin: string | n
     const s = new Sval({ ecmaVer: 'latest', sourceType: 'script', sandBox: true });
     s.import({ ...globals, __depof_esm: helpers });
     const fnHead = `(${transformed.isAsync ? 'async ' : ''}function (__depof_import, __depof_export, __depof_export_all, __depof_dynamic_import, __depof_meta, require, __filename, __dirname) {\n'use strict';\n`;
-    s.run(`exports.result = ${fnHead}${transformed.code}\n})(__depof_esm.import, __depof_esm.export, __depof_esm.exportAll, __depof_esm.dynamicImport, __depof_esm.meta, __depof_esm.require, __depof_esm.meta.filename, __depof_esm.meta.dirname);`);
+    s.run(`exports.result = ${fnHead}{\n${transformed.code}\n}\n})(__depof_esm.import, __depof_esm.export, __depof_esm.exportAll, __depof_esm.dynamicImport, __depof_esm.meta, __depof_esm.require, __depof_esm.meta.filename, __depof_esm.meta.dirname);`);
     const result = (s.exports as { result?: unknown }).result;
     if (result instanceof Promise) pendingModules.push(result);
     return nsObj;
@@ -659,7 +699,7 @@ export async function runNpm(ctx: RuntimeCtx, tool: 'npm' | 'pnpm' | 'yarn', arg
   const aliases: Record<string, string> = { i: 'install', add: 'install', ci: 'install', isntall: 'install', in: 'install', remove: 'uninstall', rm: 'uninstall', un: 'uninstall', r: 'uninstall', unlink: 'uninstall', list: 'ls', la: 'ls', ll: 'ls', info: 'view', show: 'view', v: 'view', s: 'search', find: 'search', 'run-script': 'run', t: 'test', create: 'init' };
   sub = aliases[sub] ?? sub;
   if (tool === 'yarn' && !['install', 'uninstall', 'ls', 'view', 'search', 'run', 'init', 'start', 'test', 'outdated'].includes(sub)) { args.unshift(sub); sub = 'run'; }
-  if (tool === 'pnpm' && sub === 'exec') return npx(args);
+  if (tool === 'pnpm' && sub === 'exec') return npx(args, ctx);
   const flagsSet = new Set(args.filter(a => a.startsWith('-')));
   const positional = args.filter(a => !a.startsWith('-'));
   const fs = ctx.fs;
@@ -779,7 +819,7 @@ export async function runNpm(ctx: RuntimeCtx, tool: 'npm' | 'pnpm' | 'yarn', arg
         if (!r.code && post) { const p = await ctx.exec(post, dir); out += p.out; return { out, code: p.code }; }
         return { out, code: r.code };
       }
-      case 'exec': case 'x': return npx(args);
+      case 'exec': case 'x': return npx(args, ctx);
       case 'cache': case 'audit': case 'fund': case 'prune': case 'dedupe': case 'update': case 'up': case 'upgrade':
         return { out: sub === 'audit' ? 'found 0 vulnerabilities\n' : `${tool} ${sub}: nada que hacer (npm integrado).\n`, code: 0 };
       case 'config': case 'set': case 'get': return { out: `${tool} config no se puede cambiar en el npm integrado.\n`, code: 0 };
@@ -794,7 +834,132 @@ export async function runNpm(ctx: RuntimeCtx, tool: 'npm' | 'pnpm' | 'yarn', arg
   }
 }
 
-export async function npx(args: string[]): Promise<Out> {
-  const pkg = args.find(a => !a.startsWith('-'));
-  return { out: `npx${pkg ? ' ' + pkg : ''}: ejecutar programas de paquetes (como vite, create-react-app o tsc) necesita node completo. Abre la terminal del espacio en https://depofmcp.lovable.app (botón Terminal) y el MCP lo enviará allí automáticamente.\n`, code: 1 };
+type BinManifest = { name: string; version: string; bin?: string | Record<string, string> };
+
+/** Busca qué paquete y archivo ejecutar para un comando (npx cowsay, tsc, prettier…). */
+export async function resolveBin(fs: Vfs, cwd: string, command: string, pkgSpec?: string): Promise<{ url: string; file: string; label: string; name: string; version: string } | null> {
+  const deps = depsOf(fs, cwd);
+  const candidates: { name: string; range: string }[] = [];
+  if (pkgSpec) candidates.push(splitSpec(pkgSpec));
+  else {
+    // Primero los paquetes del proyecto que declaran ese comando; luego un paquete con el mismo nombre.
+    for (const [name, range] of Object.entries(deps)) candidates.push({ name, range });
+    candidates.push(splitSpec(command));
+  }
+  for (const c of candidates) {
+    if (!validName(c.name)) continue;
+    const range = pkgSpec ? c.range : deps[c.name] ?? c.range;
+    let version: string; let doc: Packument;
+    try { version = await resolveVersion(c.name, /^(npm:|file:|git|http|link:|workspace:)/.test(range) ? 'latest' : range); doc = await fetchPackument(c.name); }
+    catch (e) { if (pkgSpec || c.name === command) throw e; continue; }
+    const man = doc.versions[version] as BinManifest | undefined;
+    const bin = man?.bin;
+    if (!bin) { if (pkgSpec || c.name === command) return null; continue; }
+    const unscoped = c.name.replace(/^@[^/]+\//, '');
+    let file: string | undefined;
+    if (typeof bin === 'string') { if (pkgSpec || unscoped === command || c.name === command) file = bin; }
+    else file = bin[command] ?? (pkgSpec || c.name === command ? bin[unscoped] ?? (Object.keys(bin).length === 1 ? Object.values(bin)[0] : undefined) : undefined);
+    if (!file) continue;
+    const clean = file.replace(/^\.\//, '');
+    return { url: `${ESM_CDN}${c.name}@${version}/${clean}?target=node`, file: clean, label: typeof bin === 'string' ? unscoped : (Object.entries(bin).find(([, v]) => v === file)?.[0] ?? command), name: c.name, version };
+  }
+  return null;
+}
+
+/** Ejecuta el programa de un paquete npm con el node integrado. */
+const PKG_MAX_FILES = 600;
+const PKG_MAX_BYTES = 6_000_000;
+const PKG_FILE_MAX = 1_500_000;
+const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|wasm|node|woff2?|ttf|eot|otf|mp[34]|zip|gz|tgz|br|pdf|exe|dll|so|dylib)$/i;
+const pkgFilesCache = new Map<string, Map<string, string>>();
+
+/** Descarga los archivos de texto de un paquete (como haría npm en node_modules), con límites. */
+async function fetchPackageFiles(name: string, version: string): Promise<Map<string, string>> {
+  const key = `${name}@${version}`;
+  const cached = pkgFilesCache.get(key); if (cached) return cached;
+  const res = await fetch(`https://data.jsdelivr.com/v1/packages/npm/${name}@${version}?structure=flat`);
+  if (!res.ok) throw new Error(`No se pudo leer la lista de archivos de ${key} (HTTP ${res.status}).`);
+  const data = await res.json() as { files?: { name: string; size: number }[] };
+  // Primero package.json y el código; luego los demás archivos (datos, plantillas…) hasta el límite.
+  const rank = (n: string) => /^\/package\.json$/.test(n) ? 0 : /\/(tests?|__tests__|docs?|examples?|fixtures|benchmarks?|importable-[^/]+)\//i.test(n) ? 3 : /\.(c|m)?js$|\.json$|\/bin\/[^/.]+$/.test(n) ? 1 : 2;
+  const all = (data.files ?? []).filter(f => !BINARY_EXT.test(f.name) && f.size <= PKG_FILE_MAX && !/\.(map|d\.ts|d\.mts|d\.cts|md)$/i.test(f.name)).sort((a, b) => rank(a.name) - rank(b.name) || a.name.split('/').length - b.name.split('/').length);
+  const list: { name: string; size: number }[] = []; let total = 0;
+  for (const f of all) { if (list.length >= PKG_MAX_FILES || total + f.size > PKG_MAX_BYTES) { if (rank(f.name) === 0) throw new Error(`${key} es demasiado grande para el node integrado. Necesita node completo (WebContainer).`); continue; } list.push(f); total += f.size; }
+  const files = new Map<string, string>();
+  let i = 0;
+  const worker = async () => {
+    while (i < list.length) {
+      const f = list[i++]!;
+      let r = await fetch(`https://cdn.jsdelivr.net/npm/${name}@${version}${f.name}`);
+      if (r.status >= 500) r = await fetch(`https://cdn.jsdelivr.net/npm/${name}@${version}${f.name}`);
+      if (r.ok) files.set(f.name.slice(1), await r.text());
+    }
+  };
+  await Promise.all(Array.from({ length: 12 }, worker));
+  if (pkgFilesCache.size > 20) pkgFilesCache.clear();
+  pkgFilesCache.set(key, files);
+  return files;
+}
+
+/** Sistema de archivos del espacio + node_modules/<paquete> de solo lectura (no se guarda en el espacio). */
+function withPackage(base: Vfs, name: string, files: Map<string, string>): Vfs {
+  const root = `node_modules/${name}`;
+  const inPkg = (p: string) => p === root || p.startsWith(root + '/');
+  const rel = (p: string) => p.slice(root.length + 1);
+  const dirs = new Set<string>(['node_modules', ...(name.includes('/') ? ['node_modules/' + name.split('/')[0]] : []), root]);
+  for (const f of files.keys()) { const parts = f.split('/'); for (let k = 1; k < parts.length; k++) dirs.add(root + '/' + parts.slice(0, k).join('/')); }
+  return {
+    read: p => inPkg(p) ? files.get(rel(p)) : base.read(p),
+    write: (p, c) => { if (inPkg(p)) files.set(rel(p), c); else base.write(p, c); },
+    remove: p => { if (!inPkg(p)) base.remove(p); },
+    isDir: p => dirs.has(p) || base.isDir(p),
+    mkdir: p => { if (p.startsWith('node_modules')) dirs.add(p); else base.mkdir(p); },
+    list: d => {
+      if (!dirs.has(d)) return base.list(d);
+      const prefix = d + '/'; const seen = new Map<string, boolean>();
+      for (const x of dirs) if (x.startsWith(prefix) && !x.slice(prefix.length).includes('/')) seen.set(x.slice(prefix.length), true);
+      if (inPkg(d) || d === root) for (const f of files.keys()) { const full = root + '/' + f; if (full.startsWith(prefix) && !full.slice(prefix.length).includes('/')) seen.set(full.slice(prefix.length), false); }
+      const out = [...seen].map(([n, dir]) => ({ name: n, dir }));
+      if (base.isDir(d)) for (const e of base.list(d)) if (!seen.has(e.name)) out.push(e);
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    },
+  };
+}
+
+export async function runBin(ctx: RuntimeCtx, command: string, args: string[], stdin: string | null, pkgSpec?: string): Promise<Out | null> {
+  const found = await resolveBin(ctx.fs, ctx.cwd, command, pkgSpec);
+  if (!found) return null;
+  // Se ejecuta con los archivos originales del paquete, para que pueda leer sus propios datos (plantillas, fuentes…).
+  const files = await fetchPackageFiles(found.name, found.version);
+  const fs = withPackage(ctx.fs, found.name, files);
+  return runNode({ ...ctx, fs }, ['/node_modules/' + found.name + '/' + found.file, ...args], stdin, found.label);
+}
+
+const NPX_LIMIT = 'Nota: el node integrado no abre servidores ni procesos; programas como vite dev, next dev o create-react-app necesitan node completo (WebContainer).';
+
+export async function npx(args: string[], ctx?: RuntimeCtx, stdin: string | null = null): Promise<Out> {
+  const rest = [...args];
+  let pkgSpec: string | undefined;
+  while (rest.length && rest[0]!.startsWith('-')) {
+    const flag = rest.shift()!;
+    if (flag === '-p' || flag === '--package') pkgSpec = rest.shift();
+    else if (flag.startsWith('--package=')) pkgSpec = flag.slice(10);
+    // -y, --yes, --no-install… no cambian nada aquí
+  }
+  if (rest[0] === '--') rest.shift();
+  const first = rest.shift();
+  if (!first) return { out: 'Uso: npx <paquete>[@versión] [argumentos]\n', code: 1 };
+  if (!ctx) return { out: `npx ${first}: no disponible en este contexto.\n`, code: 1 };
+  const { name } = splitSpec(first);
+  const command = name.replace(/^@[^/]+\//, '');
+  if (/^(vite|next|nuxt|astro|webpack(-dev-server|-cli)?|create-[\w-]+|@angular\/cli|ng|nodemon|serve|http-server|live-server|ts-node|tsx|esbuild|playwright|puppeteer)$/.test(name) || /^create-/.test(command))
+    return { out: `npx ${first}: este programa levanta servidores, crea procesos o usa binarios nativos, así que necesita node completo. Abre la terminal del espacio en https://depofmcp.lovable.app (botón Terminal) y el MCP lo enviará allí automáticamente.\n`, code: 1 };
+  try {
+    const r = await runBin(ctx, pkgSpec ? first : command, rest, stdin, pkgSpec ?? (first.includes('@', 1) || first.startsWith('@') ? first : undefined));
+    if (!r) return { out: `npx ${first}: el paquete no tiene un programa ejecutable (campo "bin" en su package.json).\n`, code: 1 };
+    if (r.code && /no está disponible en el node integrado|servidores y procesos/.test(r.out)) r.out += NPX_LIMIT + '\n';
+    return r;
+  } catch (e) {
+    return { out: (e instanceof Error ? e.message : String(e)) + '\n', code: 1 };
+  }
 }
