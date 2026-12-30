@@ -1,3 +1,4 @@
+import { DEPOF_FILE_MAX_BYTES, utf8Bytes } from './depof-limits';
 import { z } from 'zod';
 import { supabaseAnon } from './mcp/supabase';
 import { getSpace, getSpaceRoles, loadSpaceSources, createFile } from './depof.server';
@@ -34,7 +35,7 @@ export async function createNextInSpace(spaceId: string, userName: string, mode:
   let legacy: string | null = null;
   if (keepHtml && hasHtml) {
     legacy = buildPreview(files, undefined, { spaceId }).replace(/<script\b(?=[^>]*\bsrc=["'](?:\/|\.\/)?src\/(?:main|index)\.(?:tsx?|jsx?)["'])[^>]*>\s*<\/script>/gi, '');
-    if (legacy.length > 1_000_000) throw new Error('La web actual (index.html y sus archivos) supera 1 MB al empaquetarse; crea el proyecto con conservar_html=false.');
+    if (utf8Bytes(legacy) > DEPOF_FILE_MAX_BYTES) throw new Error('La web actual (index.html y sus archivos) supera 15 GB al empaquetarse; crea el proyecto con conservar_html=false.');
   }
   const scaffold = scaffoldNextProject(space.name, files, mode, legacy);
   const created: string[] = []; const errors: string[] = [];

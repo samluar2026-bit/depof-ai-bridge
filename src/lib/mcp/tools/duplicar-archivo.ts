@@ -6,7 +6,7 @@ import { duplicateFile } from '../../depof.server';
 export default defineTool({
   name: 'duplicar_archivo',
   title: 'Duplicar un archivo',
-  description: 'Crea una copia independiente de un archivo en el mismo espacio y carpeta, con el sufijo (copia N). No modifica el original ni copia su historial. Solo archivos, máximo 1 MB. Para espacios públicos o de otras personas, pide autorización explícita al usuario antes de llamar esta herramienta. La confirmación no verifica identidad ni sustituye los permisos reales de Depof: el servidor MCP público no puede demostrar quién es dueño del espacio.',
+  description: 'Crea una copia independiente de un archivo en el mismo espacio y carpeta, con el sufijo (copia N). No modifica el original ni copia su historial. Solo archivos, máximo 15 GB. Para espacios públicos o de otras personas, pide autorización explícita al usuario antes de llamar esta herramienta. La confirmación no verifica identidad ni sustituye los permisos reales de Depof: el servidor MCP público no puede demostrar quién es dueño del espacio.',
   inputSchema: {
     space_id: z.uuid().describe('UUID del espacio de Depof.'),
     path: pathSchema.describe('Ruta relativa exacta del archivo original.'),

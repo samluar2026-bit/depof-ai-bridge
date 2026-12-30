@@ -20,7 +20,7 @@ export const fetchSpaceSources = createServerFn({ method: 'GET' }).inputValidato
   try { return { files: await loadSpaceSources(data.spaceId), error: null }; }
   catch { return { files: [], error: 'No se pudieron cargar los archivos para la terminal.' }; }
 });
-export const saveTerminalFile = createServerFn({ method: 'POST' }).inputValidator(z.object({ spaceId: z.uuid(), path: z.string().min(1).max(1024), content: z.string().max(1_000_000) })).handler(async ({ data }) => {
+export const saveTerminalFile = createServerFn({ method: 'POST' }).inputValidator(z.object({ spaceId: z.uuid(), path: z.string().min(1).max(1024), content: z.string() })).handler(async ({ data }) => {
   const { saveTerminalFile: save } = await import('./depof.server');
   try { await save(data.spaceId, data.path, data.content); return { error: null }; }
   catch { return { error: 'No se pudo guardar un cambio de la terminal. Inténtalo de nuevo.' }; }

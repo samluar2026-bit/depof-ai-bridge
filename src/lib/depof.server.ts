@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { spaceSchema, fileSchema, pathSchema } from './depof-schema';
 import { normalizeConfig, buildTransformersJs, buildTokenizersJs, chunkKnowledge, TRANSFORMERS_FILE, TOKENIZERS_FILE, BASE_MODELS, MAX_TOKENS, MAX_PETICIONES, type ModelExample } from './depofModel';
 
-const MAX_CONTENT = 1_000_000;
+import { assertDepofFileSize } from './depof-limits';
 
 export async function listSpaces(offset = 0) {
   const { data, error } = await supabaseAnon().from('spaces').select('id,name,owner_name,domain,created_at').order('created_at', { ascending: false }).order('id').range(offset, offset + 49);
@@ -106,7 +106,7 @@ async function findEntry(spaceId: string, path: string) {
 
 export async function editFile(spaceId: string, path: string, content: string) {
   pathSchema.parse(path);
-  if (content.length > MAX_CONTENT) throw new Error('El archivo supera el límite de 1 MB.');
+  assertDepofFileSize(content, path);
   await getSpace(spaceId);
   const entry = await findEntry(spaceId, path);
   if (!entry) throw new Error('El archivo no existe. Usa create_file para crearlo.');
@@ -119,7 +119,7 @@ export async function editFile(spaceId: string, path: string, content: string) {
 
 export async function createFile(spaceId: string, path: string, content: string) {
   pathSchema.parse(path);
-  if (content.length > MAX_CONTENT) throw new Error('El archivo supera el límite de 1 MB.');
+  assertDepofFileSize(content, path);
   await getSpace(spaceId);
   if (await findEntry(spaceId, path)) throw new Error('Ya existe un archivo o carpeta con esa ruta. Usa edit_file para cambiarlo.');
   const parts = path.split('/');
@@ -142,7 +142,7 @@ export async function duplicateFile(spaceId: string, path: string, confirmPath: 
   if (data.is_folder) throw new Error('Solo se pueden duplicar archivos, no carpetas.');
   const content = z.string().nullable().parse(data.content);
   if (content === null) throw new Error('El archivo original no tiene contenido válido.');
-  if (content.length > MAX_CONTENT) throw new Error('El archivo supera el límite de 1 MB y no se puede duplicar.');
+  assertDepofFileSize(content, path);
   const slash = path.lastIndexOf('/');
   const parent = slash >= 0 ? path.slice(0, slash + 1) : '';
   const filename = slash >= 0 ? path.slice(slash + 1) : path;

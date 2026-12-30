@@ -1,3 +1,4 @@
+import { DEPOF_FILE_MAX_BYTES } from './depof-limits';
 import type { WebContainer, WebContainerProcess, IFSWatcher } from '@webcontainer/api';
 import { buildFileTree, type SourceFile } from './depof-bash-model';
 
@@ -51,7 +52,7 @@ async function readVirtualFiles(state: SpaceState) {
       if (!entry.isFile()) continue;
       if (files.size >= MAX_FILES) throw new Error(`El espacio supera el límite de ${MAX_FILES} archivos sincronizables.`);
       const bytes = await instance.fs.readFile(`${directory}/${entry.name}`);
-      if (bytes.byteLength > 1_000_000) { warnings.push(`${path}: supera 1 MB y no se guardó.`); continue; }
+      if (bytes.byteLength > DEPOF_FILE_MAX_BYTES) { warnings.push(`${path}: supera 15 GB y no se guardó.`); continue; }
       if (bytes.includes(0)) { warnings.push(`${path}: es binario y no se guardó.`); continue; }
       let content: string;
       try { content = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }

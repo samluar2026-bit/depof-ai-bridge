@@ -3,13 +3,13 @@
 // then reports the file changes so the caller can save them to depof with version history.
 // node and npm are built in (see node-runtime.ts), so they work without any open browser.
 import { runNode, runNpm, npx, type Vfs } from './node-runtime';
+import { assertDepofFileSize } from './depof-limits';
 
 export type ShellChanges = { written: Map<string, string>; deleted: Set<string>; folders: Set<string> };
 export type ShellResult = { output: string; exit_code: number; cwd: string; changes: ShellChanges };
 type Ctx = { files: Map<string, string>; folders: Set<string>; cwd: string; changes: ShellChanges; compile?: ((files: { path: string; content: string }[]) => unknown) | undefined; depth: number };
 type Out = { out: string; code: number };
 
-const MAX_FILE = 1_000_000;
 const MAX_OUTPUT = 6000;
 
 export const SHELL_HELP = `depofbash_comande — shell bash del MCP de depof (se ejecuta sobre los archivos del espacio)
@@ -93,7 +93,7 @@ function ensureParents(ctx: Ctx, path: string) {
 function writeFile(ctx: Ctx, path: string, content: string) {
   if (!path) throw new Error('Ruta vacía.');
   if (isDir(ctx, path)) throw new Error(`${path}: es una carpeta.`);
-  if (content.length > MAX_FILE) throw new Error(`${path}: supera el límite de 1 MB.`);
+  assertDepofFileSize(content, path);
   ensureParents(ctx, path);
   ctx.files.set(path, content);
   ctx.changes.written.set(path, content);
