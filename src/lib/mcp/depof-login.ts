@@ -27,5 +27,5 @@ export async function loginDepof(email?: string, password?: string) {
   });
   const body = await r.json().catch(() => ({})) as { name?: string; error?: string };
   if (!r.ok || !body.name) throw new Error(body.error ?? 'No se pudo leer tu nombre de depof.');
-  return { email: mail, name: body.name };
+  return { email: mail, name: body.name, accessToken: data.session!.access_token };
 }
