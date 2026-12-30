@@ -35,3 +35,8 @@ use the editor.
 - Keep MCP definitions in src/lib/mcp/tools, one tool per file, with the SDK plugin owning generated routes; bounded pages prevent whole-table reads.
 - Use server functions and Query for the page data; expose no fake tokens or selection-based access promises.
 - The connector copy URL must use the verified published hostname, not a guessed stable project alias; test it after a hostname change.
+
+## Mandatory instructions before starting work
+- Before starting any task in this repository, read the root `AGENTS.md` and every applicable `AGENTS.md` in the directories you will work in.
+- If you are unsure what the task means, what the existing code does, which files are involved, or what a safe change requires, STOP. Read the relevant `AGENTS.md` files and inspect the existing implementation before taking any action.
+- Never guess, skip these instructions, or make changes while the task or repository rules remain unclear. Ask for clarification when the instructions and code do not resolve the uncertainty.
