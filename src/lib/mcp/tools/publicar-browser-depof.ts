@@ -93,7 +93,7 @@ export default defineTool({
       }
       return { content: [{ type: 'text' as const, text: JSON.stringify({
         estado: existing ? 'actualizada' : 'publicada', espacio: space.name, domain: data.domain,
-        url: `https://depof.lovable.app/browser/${data.domain}`, titulo: data.title, privada: data.is_private,
+        titulo: data.title, privada: data.is_private,
         mensaje: existing ? 'La ficha existente se actualizó con el sistema oficial de Depof Browser.' : 'La ficha se publicó con el sistema oficial de Depof Browser.',
       }) }] };
     } catch (error) {
