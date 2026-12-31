@@ -56,8 +56,15 @@ export default defineTool({
       if (!token) throw new Error('No hay una sesión de Depof disponible para esta llamada.');
       const publisherId = await currentUserId(token);
       const db = supabaseAnon(token);
-      const { data: existing, error: readError } = await db.from('depof_browser_sites').select(COLUMNS).eq('space_id', space_id).maybeSingle();
-      if (readError) throw new Error('No se pudo consultar la ficha actual de Depof Browser: ' + readError.message);
+      const params = new URLSearchParams({ select: COLUMNS, space_id: `eq.${space_id}` });
+      const readResponse = await fetch(`${depofConfig.url}/rest/v1/depof_browser_sites?${params.toString()}`, {
+        headers: { apikey: depofConfig.publishableKey, Authorization: `Bearer ${token}` },
+      });
+      const existingRows = await readResponse.json().catch(() => null) as Record<string, unknown>[] | null;
+      if (!readResponse.ok || !Array.isArray(existingRows)) {
+        throw new Error('No se pudo consultar la ficha actual de Depof Browser: ' + (existingRows && 'message' in existingRows ? String(existingRows.message) : readResponse.statusText));
+      }
+      const existing = existingRows[0] ?? null;
 
       if (action === 'quitar') {
         if (!existing) return { content: [{ type: 'text' as const, text: JSON.stringify({ estado: 'sin_publicacion', espacio: space.name, mensaje: 'Este espacio no tiene una ficha en Depof Browser.' }) }] };
