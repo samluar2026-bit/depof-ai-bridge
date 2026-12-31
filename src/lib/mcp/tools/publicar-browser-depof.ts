@@ -10,8 +10,8 @@ const DESCRIPTION_MAX = 300;
 const COLUMNS = 'id,space_id,domain,title,description,logo,is_private,publisher_id,publisher_name,created_at,updated_at';
 
 function normalizeDomain(input: string): string | null {
-  let value = input.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase();
-  value = value.replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/\\.+$/, '').replace(/[\\s_]+/g, '-');
+  let value = input.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  value = value.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').replace(/\.+$/, '').replace(/[\s_]+/g, '-');
   if (!value.includes('.')) value += '.com';
   const parts = value.split('.').map((part) => part.replace(/-+/g, '-').replace(/^-|-$/g, ''));
   const tld = parts.at(-1) ?? '';
@@ -71,7 +71,7 @@ export default defineTool({
       if (!domain) throw new Error('Dominio no válido. Usa letras, números y guiones, con una extensión de 2 a 24 letras, por ejemplo mi-web.com o tienda.pe.');
       const title = titulo.trim().slice(0, TITLE_MAX);
       const description = (descripcion ?? '').trim().slice(0, DESCRIPTION_MAX);
-      if (logo_data_url && !/^data:image\\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(logo_data_url)) {
+      if (logo_data_url && !/^data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(logo_data_url)) {
         throw new Error('logo_data_url debe ser una imagen PNG, JPG, WebP, GIF o AVIF en formato data URL base64.');
       }
       if (logo_data_url && logo_data_url.length > 1800000) throw new Error('El logo supera el tamaño permitido.');
