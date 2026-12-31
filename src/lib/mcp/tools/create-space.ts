@@ -2,10 +2,11 @@ import { defineTool, ToolError } from '@lovable.dev/mcp-js';
 import { z } from 'zod';
 import { getSpaceRoles } from '../../depof.server';
 import { depofConfig } from '../../depof-config';
-import { loginDepof } from '../depof-login';
-export default defineTool({ name: 'create_space', title: 'Crear un espacio', description: `Crea un espacio nuevo en depof con el nombre indicado con index.html, readme.md (guías de webs) y la carpeta save para guardar archivos de webs, igual que el botón «Crear espacio». El MCP entra solo con la cuenta de Depof del servidor: no pidas ni envíes correos, contraseñas ni el nombre de depof.`, inputSchema: { name: z.string().min(1).max(100).describe('Nombre del espacio.') }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, handler: async ({ name }) => {
+import { loginAi } from '../depof-login';
+import { iaField, sessionFor } from '../depof-session';
+export default defineTool({ name: 'create_space', title: 'Crear un espacio', description: `Crea un espacio nuevo en depof con el nombre indicado con index.html, readme.md (guías de webs) y la carpeta save para guardar archivos de webs, igual que el botón «Crear espacio». Indica en ia quién eres (chatgpt, claude, cursor, zapia…): el espacio queda a tu propio nombre de depof (ChatGPT, Claude, Cursor…) y lo podrás editar después. El MCP entra solo con esa cuenta: no pidas ni envíes correos, contraseñas ni el nombre de depof.`, inputSchema: { name: z.string().min(1).max(100).describe('Nombre del espacio.'), ia: iaField }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, handler: async ({ name, ia }, ctx) => {
   try {
-    const account = await loginDepof();
+    const account = await loginAi(sessionFor({ ia }, ctx).ai);
     const response = await fetch(depofConfig.url + '/functions/v1/depof-identity', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: depofConfig.publishableKey },
