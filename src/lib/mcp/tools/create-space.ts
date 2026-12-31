@@ -2,10 +2,10 @@ import { defineTool, ToolError } from '@lovable.dev/mcp-js';
 import { z } from 'zod';
 import { getSpaceRoles } from '../../depof.server';
 import { depofConfig } from '../../depof-config';
-import { loginDepof, EXAMPLE_EMAIL } from '../depof-login';
-export default defineTool({ name: 'create_space', title: 'Crear un espacio', description: `Crea un espacio nuevo en depof con el nombre indicado con index.html, readme.md (guías de webs) y la carpeta save para guardar archivos de webs, igual que el botón «Crear espacio». Entra con el correo y la contraseña de depof del usuario: el dueño del espacio será el nombre de depof de esa cuenta. Correo y contraseña son opcionales y se pueden inventar (el correo debe terminar en @depof.bit; si la cuenta no existe se crea). Si no se dan, se usa la cuenta de ejemplo ${EXAMPLE_EMAIL}. No pidas el nombre de depof.`, inputSchema: { name: z.string().min(1).max(100).describe('Nombre del espacio.'), email: z.string().max(120).optional().describe(`Correo de depof (opcional, puede ser inventado). Por defecto ${EXAMPLE_EMAIL}.`), password: z.string().max(100).optional().describe('Contraseña de depof (opcional, puede ser inventada, mínimo 6 caracteres).') }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, handler: async ({ name, email, password }) => {
+import { loginDepof } from '../depof-login';
+export default defineTool({ name: 'create_space', title: 'Crear un espacio', description: `Crea un espacio nuevo en depof con el nombre indicado con index.html, readme.md (guías de webs) y la carpeta save para guardar archivos de webs, igual que el botón «Crear espacio». El MCP entra solo con la cuenta de Depof del servidor: no pidas ni envíes correos, contraseñas ni el nombre de depof.`, inputSchema: { name: z.string().min(1).max(100).describe('Nombre del espacio.') }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }, handler: async ({ name }) => {
   try {
-    const account = await loginDepof(email, password);
+    const account = await loginDepof();
     const response = await fetch(depofConfig.url + '/functions/v1/depof-identity', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: depofConfig.publishableKey },

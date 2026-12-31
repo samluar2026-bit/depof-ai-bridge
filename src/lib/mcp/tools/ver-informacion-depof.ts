@@ -11,7 +11,7 @@ CONCEPTO DE ESPACIOS
 - Un espacio contiene archivos y carpetas; la IA puede consultar sus datos con get_space, listar su contenido con list_files y leer archivos con read_file.
 - Los archivos se pueden crear con create_file y editar con edit_file. Antes de editar, lee el archivo completo y conserva el resto del contenido. Las ediciones guardan una versión anterior en el historial.
 - Los espacios públicos pueden descubrirse con list_spaces. get_url_space devuelve el enlace directo del espacio.
-- create_space crea un espacio nuevo. Entra con correo y contraseña de Depof (opcionales, por defecto example@depof.bit); el dueño es el nombre de esa cuenta.
+- create_space crea un espacio nuevo con solo su nombre. El MCP entra solo con la cuenta de Depof del servidor; no se envían correos ni contraseñas.
 - Los espacios pueden tener colaboradores y solicitudes; list_members y decide_member_request gestionan solicitudes.
 
 CREAR WEBS EN DEPOF
