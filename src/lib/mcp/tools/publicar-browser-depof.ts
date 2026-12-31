@@ -60,7 +60,7 @@ export default defineTool({
       const readResponse = await fetch(`${depofConfig.url}/rest/v1/depof_browser_sites?${params.toString()}`, {
         headers: { apikey: depofConfig.publishableKey, Authorization: `Bearer ${token}` },
       });
-      const existingRows = await readResponse.json().catch(() => null) as Record<string, unknown>[] | null;
+      const existingRows = await readResponse.json().catch(() => null) as Array<{ id: string; domain: string; title: string; is_private: boolean }> | null;
       if (!readResponse.ok || !Array.isArray(existingRows)) {
         throw new Error('No se pudo consultar la ficha actual de Depof Browser: ' + (existingRows && 'message' in existingRows ? String(existingRows.message) : readResponse.statusText));
       }
