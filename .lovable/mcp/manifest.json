@@ -468,6 +468,81 @@
         "outputSchema": null
       },
       {
+        "name": "publicar_browser_depof",
+        "title": "Publicar a Depof Browser",
+        "description": "Publica o actualiza un espacio en Depof Browser usando la misma tabla, validación de dominio y permisos RLS que el botón oficial «Publicar a Depof Browser» de Depof. Requiere confirmación explícita y dueño o colaborador aprobado. También puede quitar la ficha con action=quitar.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "publicar",
+                "quitar"
+              ],
+              "default": "publicar",
+              "description": "publicar crea o actualiza la ficha oficial; quitar la elimina del buscador de Depof Browser."
+            },
+            "space_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUID del espacio de Depof."
+            },
+            "user_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Nombre de Depof del dueño o colaborador aprobado."
+            },
+            "autorizado": {
+              "type": "boolean",
+              "default": false,
+              "description": "true solo después de que el usuario confirme explícitamente publicar, actualizar o quitar la ficha."
+            },
+            "dominio": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "Dominio de Depof Browser, por ejemplo mi-web.com o tienda.pe."
+            },
+            "titulo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 70,
+              "description": "Título SEO (máximo 70 caracteres)."
+            },
+            "descripcion": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "Descripción SEO (máximo 300 caracteres)."
+            },
+            "logo_data_url": {
+              "type": "string",
+              "maxLength": 1800000,
+              "description": "Logo opcional como data URL de imagen base64."
+            },
+            "privado": {
+              "type": "boolean",
+              "default": false,
+              "description": "Si true, la ficha queda privada; si false, pública en Depof Browser."
+            }
+          },
+          "required": [
+            "space_id",
+            "user_name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
         "name": "depofbash_comande",
         "title": "Ejecutar comandos bash en un espacio",
         "description": "Shell bash de depof sobre los archivos de un espacio: ls, cd, pwd, tree, cat, head, tail, wc, grep, find, echo, touch, mkdir, rm, mv, cp, sed -i, compile, con &&, ||, ;, |, > y >>. Los cambios se guardan en depof (las ediciones con historial de versiones). Leer está permitido a cualquiera; cambiar archivos solo al dueño del espacio o a un colaborador aprobado (user_name). No ejecuta procesos reales ni red (node, npm, python, git): eso solo funciona en la terminal del navegador. Confirma con el usuario antes de borrar con rm.",
